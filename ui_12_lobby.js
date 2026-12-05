@@ -9,7 +9,7 @@ const LBC = {
   sdk: ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js', 'https://unpkg.com/@supabase/supabase-js@2.49.8/dist/umd/supabase.js'],
   channel: 'lobby-main', onKey: 'bg_lobbyOn_v1', maxShow: 40
 };
-const LBN = { state: 'off', err: '', sb: null, ch: null, me: null, peers: [], gen: 0, nameTimer: null };
+const LBN = { state: 'off', err: '', sb: null, ch: null, me: null, peers: [], gen: 0, nameTimer: null, entered: false };
 
 const lbWantOn = () => { try { return Store.get(LBC.onKey) === '1'; } catch (e) { return false; } };
 const lbSetWant = v => { try { Store.set(LBC.onKey, v ? '1' : '0'); } catch (e) { } };
@@ -43,7 +43,9 @@ function lbErrMsg(e) {
 const lbPeerName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, PNAME_MAX) || '？';
 
 /* --- 画面 --- */
-function lbInner() {
+const lbQ = on => (typeof qmHTML === 'function' ? qmHTML(on) : '');   // 自動マッチング（ui_13）の表示
+function lbInner() { return lbBase() + lbQ(LBN.state === 'on'); }
+function lbBase() {
   const S = LBN.state;
   if (S === 'off') return `<p class="note">いまオンラインの人数と名前が見られます（ログイン不要）。「ロビーに入る」を押すまで、通信はしません。入ると、あなたの<b>名前</b>と<b>接続中であること</b>だけが、ロビーにいる人に見えます。</p><div class="bar"><button class="btn main" data-lb="enter">ロビーに入る</button></div>`;
   if (S === 'connecting') return `<p class="note">ロビーに接続しています…</p>`;
@@ -71,8 +73,8 @@ async function lbRpc(fn, args) {
   if (error) throw new Error(error.message || error.code || 'rpc');
   return data;
 }
-async function lbEnter() {
-  const gen = ++LBN.gen;
+async function lbEnter(search) {
+  const gen = ++LBN.gen; LBN.entered = false;
   lbTeardown(false);
   lbSetState('connecting');
   try {
@@ -101,6 +103,7 @@ async function lbEnter() {
       if (status === 'SUBSCRIBED') {
         try { await ch.track({ name: LBN.me.name }); } catch (e) { return lbSetState('error', lbErrMsg(e)); }
         lbSetWant(true); lbSetState('on'); lbSync();
+        if (!LBN.entered) { LBN.entered = true; try { if (typeof qmOnLobbyOn === 'function') qmOnLobbyOn(!!search); } catch (e) { } }   // 入室1回につき1度だけ（再接続のたびには探さない）
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         lbSetState('error', lbErrMsg(new Error(status === 'TIMED_OUT' ? 'timeout' : (err && err.message) || 'channel')));
       }
@@ -112,7 +115,7 @@ function lbTeardown(clearState) {
   if (ch && LBN.sb) { try { LBN.sb.removeChannel(ch); } catch (e) { } }
   if (clearState) { LBN.me = null; }
 }
-function lbLeave() { LBN.gen++; lbTeardown(true); lbSetWant(false); lbSetState('off'); }
+function lbLeave() { try { if (typeof qmOnLobbyLeave === 'function') qmOnLobbyLeave(); } catch (e) { } LBN.gen++; lbTeardown(true); lbSetWant(false); lbSetState('off'); }
 
 /* 名前を変えたとき：DBの名前を更新し、ロビーに見える名前も差し替える（10秒制限に当たったら少し待って再試行） */
 function lobbyNameChanged(n) {
@@ -136,7 +139,7 @@ window.lobbyNameChanged = lobbyNameChanged;
 document.addEventListener('click', e => {
   const b = e.target && e.target.closest ? e.target.closest('[data-lb]') : null; if (!b) return;
   e.stopPropagation();
-  try { if (b.dataset.lb === 'enter') lbEnter(); else if (b.dataset.lb === 'leave') lbLeave(); } catch (err) { lbSetState('error', lbErrMsg(err)); }
+  try { const a = b.dataset.lb; if (a === 'enter') lbEnter(true); else if (a === 'leave') lbLeave(); else if (a === 'search') qmStart(false); else if (a === 'cancel') qmCancel(); } catch (err) { lbSetState('error', lbErrMsg(err)); }
 });
 // 前回「ロビーに入った」ままなら、起動後に自動でつなぐ（名前が決まっているときだけ）
 setTimeout(() => { try { if (lbWantOn() && playerName() && LBN.state === 'off') lbEnter(); } catch (e) { } }, 1500);

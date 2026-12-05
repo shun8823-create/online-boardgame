@@ -494,3 +494,4 @@ html{-webkit-text-size-adjust:100%}
 .turnbar .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
 
 .lbpeers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.lbchip{padding:2px 10px;border:1px solid #6b5a3a;border-radius:12px;font-size:13px;background:#1a1712;color:#d9c9a3}.lbchip.me{border-color:#c9a227;color:#f2dc8a}
+.lbq{margin-top:10px}.lbq .bar{margin:6px 0}
