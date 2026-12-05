@@ -50,6 +50,6 @@ function renderPrep() {
   $('#app').innerHTML = `<h2>対戦準備</h2>${lockHTML}${aiHTML}<h3>同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a)}</select>${info(PREP.a)}</div>
   <div class="panel" style="min-width:300px"><h3>後攻</h3><select data-sel="prep.b">${opt(PREP.b)}</select>${info(PREP.b)}</div></div>
   <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」を使ってください。</p>
-  <button class="btn main" data-act="start" ${okA && okB && !deckLocked() ? '' : 'disabled'}>対戦開始</button>${okA && okB ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}${lobbyHTML()}`;
+  <button class="btn main" data-act="start" ${okA && okB && !deckLocked() ? '' : 'disabled'}>対戦開始</button>${okA && okB ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}${typeof lobbyNetHTML === 'function' ? lobbyNetHTML() : ''}${lobbyHTML()}`;
 }
 

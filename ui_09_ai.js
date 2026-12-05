@@ -89,7 +89,7 @@
     ONL = me; AI.sides = new Set([1 - seat]);
     UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false;
     newGame(seat === 0 ? mk(dm.list) : mk(da.list), seat === 0 ? mk(da.list) : mk(dm.list));
-    G.players[1 - seat].name = 'AI';
+    G.players[1 - seat].name = 'AI'; if (playerName()) G.players[seat].name = playerName(); // 自分の席にプレイヤー名を表示
     screen = 'battle'; show();
     UI.toast(`あなたは${seat === 0 ? '先行' : '後攻'}です（相手：AI）`);
     startTurn(0).then(() => { UI.busy = false; runLoop(); });

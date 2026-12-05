@@ -9,6 +9,10 @@ let ONL = null, LOB = null;
 const VW = () => (ONL ? ONL.me : G.active);
 let userDecks = [];
 /* ===== 保存層 Store（localStorage の薄い包み。失敗を検知して警告し、同一セッション内はメモリにも保持する） ===== */
+/* プレイヤー名：ブラウザ保存（localStorage）。デッキ・戦績・セーブデータとは別のキーで保存する */
+const PNAME_KEY = 'bg_playerName_v1', PNAME_MAX = 12;
+const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, PNAME_MAX).trim();
+const playerName = () => { try { return cleanName(Store.get(PNAME_KEY)); } catch (e) { return ''; } };
 const Store = (() => {
   const mem = {}; let failed = false, warned = false;
   const warn = () => { failed = true; if (warned) return; warned = true; try { if (typeof UI !== 'undefined' && UI.toast) UI.toast('⚠ ブラウザへの保存に失敗しました（容量不足・プライベートモード等）。このままだと閉じるとデータが消えます。「バックアップ」で書き出してください。'); } catch (e) { } };

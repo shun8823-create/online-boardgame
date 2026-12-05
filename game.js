@@ -158,11 +158,12 @@ async function flushBreeze() {
     UI.render();
   }
 }
-function killUnit(u) {
+function killUnit(u, toGrave) { // toGrave：潜伏の公開バトルの敗者。どの効果よりも優先して、必ず墓地に送られる（スペルで出たキャラクターもデッキ外へは行かない）
   if (u.dead) return;
   u.dead = true; sfx('kill');
   const p = G.players[u.owner];
-  if (isAv(u)) { if (G.over == null) { G.over = 1 - u.owner; log(`${p.name}のアバターが倒された`); if (UI.gameOver) UI.gameOver(G.over); } }
+  if (toGrave && !isAv(u)) { p.grave.push(u.cid); (G.deadLog = G.deadLog || []).push({ cid: u.cid, owner: u.owner, turn: G.turn }); log(`${lnm(u)}は公開バトルに敗れ、必ず墓地に送られた`); }
+  else if (isAv(u)) { if (G.over == null) { G.over = 1 - u.owner; log(`${p.name}のアバターが倒された`); if (UI.gameOver) UI.gameOver(G.over); } }
   else if (CARDS[u.cid].token) log(`${lnm(u)}が破壊された（デッキ外へ）`); // スペルの効果で出たキャラクターは墓地に行かずデッキ外へ
   else { p.grave.push(u.cid); (G.deadLog = G.deadLog || []).push({ cid: u.cid, owner: u.owner, turn: G.turn }); log(`${lnm(u)}が破壊された`); }
   for (const w of wps(u)) p.grave.push(w);
@@ -180,7 +181,7 @@ function angelRecall() { // 盤にエンジェルがいる状態でデッキが0
     log(`${p.name}の山札が0になったため、${CARDS[u.cid].name}はデッキ外へ送られた`); UI.toast(`${CARDS[u.cid].name}はデッキ外へ送られた`);
   }
 }
-function syncHB() { if (G) { for (const u of U()) syncHBu(u); angelRecall(); } }
+function syncHB() { if (G) { for (const u of U()) { syncHBu(u); if (G.assault) assaultOn(u); } angelRecall(); } } // 突撃司令の「対象になった」記録は、描画の有無で差が出ないよう、エンジン側でも行動のたびに確定させる
 function damage(u, n, opts) {
   syncHB();
   if (u.dead || (u.hidden && !(opts && opts.hit)) || n <= 0) return;
@@ -465,11 +466,12 @@ function checkAuras() {
 }
 
 /* ===== バトル ===== */
-async function battle(att, def) { // 確認ダイアログ（黄金の体など）が「誰と誰のバトルか」を表示できるよう、バトル中は組を記録しておく
+async function battle(att, def, opts) { // 確認ダイアログ（黄金の体など）が「誰と誰のバトルか」を表示できるよう、バトル中は組を記録しておく
   G.curBattle = { att, def };
-  try { if (UI.suspense) await UI.suspense(att, def); return await battle0(att, def); } finally { G.curBattle = null; }
+  try { if (UI.suspense) await UI.suspense(att, def); return await battle0(att, def, opts); } finally { G.curBattle = null; }
 }
-async function battle0(att, def) {
+async function battle0(att, def, opts) {
+  const rv = !!(opts && opts.reveal); // 潜伏の公開で同じマスになったバトル：負けた側は必ず墓地に送られる
   syncHB();
   sfx('clash');
   log(`バトル：${lnm(att)}（${coord(att.x, att.y)}）→ ${lnm(def)}（${coord(def.x, def.y)}）`);
@@ -508,7 +510,8 @@ async function battle0(att, def) {
     if (def.dead) { win = true; log(`攻撃値${AV}（防御値${DV}）：装甲を貫いて攻撃側の勝利`); coinWin = true; }
   } else { const dmg = Math.max(0, AV - DPd); log(`攻撃値${AV} < 防御値${DV}：${lnm(def)}に${dmg}ダメージ`); damage(def, dmg); }
   if (!win && abU(def, 'counter') && !def.dead && !att.dead && def.owner !== G.active) { const cv = def.lp + OP(def); log(`カウンター：${lnm(def)}がバトルに勝ち、攻撃値${cv}のダメージを${lnm(att)}に与える`); damage(att, cv); }
-  if (win) { if (!coinWin) log(`攻撃値${AV}（防御値${DV}）：攻撃側の勝利`); killUnit(def); if (!isAv(def)) { const g = CARDS[def.cid].rank; G.players[att.owner].coins += g; log(`バトルに勝利：${G.players[att.owner].name}の貨幣ゲージ+${g}（${G.players[att.owner].coins}）`); } }
+  if (win) { if (!coinWin) log(`攻撃値${AV}（防御値${DV}）：攻撃側の勝利`); killUnit(def, rv); if (!isAv(def)) { const g = CARDS[def.cid].rank; G.players[att.owner].coins += g; log(`バトルに勝利：${G.players[att.owner].name}の貨幣ゲージ+${g}（${G.players[att.owner].coins}）`); } }
+  if (rv && !win && !att.dead) { log(`公開バトル：${lnm(att)}の敗北`); killUnit(att, true); } // 公開した側が負けた場合も、必ず墓地に送られる
   { const w = win ? att : def; if (!w.dead && abU(w, 'swordsman') && wps(w).some(c => CARDS[c].name.includes('剣')) && (win || w === def)) { w.lpBonus = (w.lpBonus || 0) + 500; w.lp += 500; log(`剣士：${lnm(w)}が「${CARDS[w.weapon].name}」を装備してバトルに勝ち、LP+500`); } }
   UI.render();
   return win;
@@ -847,9 +850,9 @@ async function revealUnit(u) {
   const p = G.players[u.owner], rest = u.sanct ? 0 : u.hiddenSince + 3 - p.count;
   if (rest > 0) { UI.toast(`潜伏は、あと自分のターン${rest}回後から公開できます`); return; }
   if (U().some(v => v !== u && !v.dead && v.owner === u.owner && v.x === u.x && v.y === u.y)) { UI.toast('自分のキャラクターと同じマスにいる間は公開できません'); return; }
-  sfx('reveal'); u.hidden = false; u.marked = false; if (u.sanct) { u.sanct = false; u.noSanct = sKey(u.x, u.y); } log(`${lnm(u)}が姿を現した（${coord(u.x, u.y)}）`);
+  sfx('reveal'); if (u.sanct && golemStep(u) && golemStep(u) < 3 && AI.is(u.owner)) u.stepNow = G.turn; u.hidden = false; u.marked = false; if (u.sanct) { u.sanct = false; u.noSanct = sKey(u.x, u.y); } log(`${lnm(u)}が姿を現した（${coord(u.x, u.y)}）`);
   const foe = U().find(v => !v.dead && !v.hidden && v.owner !== u.owner && v.x === u.x && v.y === u.y);
-  if (foe) { log(`同じマスに${lnm(foe)}がいたため、即座にバトル`); await battle(u, foe); }
+  if (foe) { log(`同じマスに${lnm(foe)}がいたため、必ずバトルが行われる`); await battle(u, foe, { reveal: true }); }
 }
 /* 弓使い（サイコロ）／警戒 */
 const archerNeed = u => {
@@ -887,15 +890,17 @@ async function scoutWatch(u) {
   const t = here.find(v => v.unit) || here[0];
   const mk = here.filter(v => v.ref.marked);
   if (mk.length) { // すでに警戒の印がついている非公開カード：持ち主の手札に戻せる
-    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の手札に戻す', '確認する', 'キャンセル']);
+    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の手札に戻す（サイコロ5以上）', '確認する', 'キャンセル']);
     if (c === 'キャンセル' || !c) return;
-    if (c === '持ち主の手札に戻す') {
+    if (/^持ち主の手札に戻す/.test(c)) {
       if (UI.abilityCut) await UI.abilityCut(u); spendSC(u, 1); u.uses.scout = G.turn; const o = G.players[1 - u.owner];
+      const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で手札に戻せる）`); // 警戒の印がついた非公開カードを戻すには、サイコロ5以上が必要
+      if (d < 5) { log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを手札に戻せなかった（サイコロ${d}）`); UI.render(); return; }
       for (const h of mk) {
         if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.hand.push(v.cid); delete G.units[v.uid]; v.dead = true; }
         else { delete G.traps[h.x + ',' + h.y]; o.hand.push(h.cid); }
       }
-      log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを持ち主（${o.name}）の手札に戻した`);
+      log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを持ち主（${o.name}）の手札に戻した（サイコロ${d}）`);
       if (typeof syncHB === 'function') syncHB(); checkAuras(); UI.render(); return;
     }
   }
@@ -955,6 +960,23 @@ function snakeRevealOk(u, p) {
   if (atk) return true;
   if (p.hand.includes('assault') && CARDS[u.cid].race && mine(p).filter(v => CARDS[v.cid].race === CARDS[u.cid].race).length === 2) return true; // 突撃司令の「同じ種族3体以上」を満たすため
   return p.hand.includes('instinct') && !p.instinctUsed && CARDS[u.cid].race === 'ワイルド' && mine(p).filter(v => CARDS[v.cid].race === 'ワイルド').length === 2;
+}
+/* AI：魔法聖域で非公開になったキャラクターを公開してよいか。
+   ・ゴーレム（ステップ1・2）：クリエイトゴーレムで次のステップに進められる準備（手札にあり、SpCだけで払える）が整うまで守り、整ったら公開する
+   ・それ以外：SCとSpCがどちらも1つも減っていなければ公開してよい（隠れた効果は、減った分の回復に使うため）
+   ・隠れたターンの間は公開しない／自分のキャラと同じマス・相手の公開キャラと同じマス（強制バトル）では公開しない */
+function golemUpReady(u, p) {
+  if (!p.hand.includes('createGolem')) return false;
+  const n = 2 + golemStep(u);
+  return own(p.i).some(v => !v.dead && !priestBlock(v) && spcUsable(v) >= spReduce(v, n));
+}
+function sanctRevealOk(u, p) {
+  if (!u.hidden || !u.sanct || u.dead || isAv(u)) return false;
+  if (p.count <= u.hiddenSince) return false;
+  if (U().some(v => v !== u && !v.dead && v.x === u.x && v.y === u.y && (v.owner === u.owner || !v.hidden))) return false;
+  const st = golemStep(u);
+  if (st && st < 3) return golemUpReady(u, p);
+  return u.sc >= baseSC(u) && u.spc >= baseSpC(u);
 }
 /* AI：混沌の鎧（LP+1500／OP・DP−1000）でヴァンパイア・ロードがバトルに勝てる（LPが増えることで生き残り、かつ相手を倒せる）見込みがあるか */
 function vampArmorWins(v) {
@@ -1238,7 +1260,7 @@ const ACT = {
   assault: { can: p => (mine(p).some(u => canTechPay(u) && mine(p).filter(v => CARDS[v.cid].race === CARDS[u.cid].race).length >= 3) ? null : '同じ種族が3体以上いて、SCを消費できるキャラクターが必要です'), async run(p) {
     const cs = mine(p).filter(u => canTechPay(u) && mine(p).filter(v => CARDS[v.cid].race === CARDS[u.cid].race).length >= 3);
     const u = await payTech(p, cs, 'SCを1消費するキャラクターを選択（同じ種族が突撃します）'); if (!u) return false;
-    await UI.cutIn('assault'); G.assault = { owner: p.i, race: CARDS[u.cid].race, turn: G.turn, hit: {} };
+    await UI.cutIn('assault'); G.assault = { owner: p.i, race: CARDS[u.cid].race, turn: G.turn, hit: {} }; syncHB();
     log(`突撃司令：種族「${CARDS[u.cid].race}」は必ず2マス前進する`); return true; } },
   petrifyRay: { can: p => (foes(p).length ? null : '対象にできる相手キャラクターがいません'), async run(p) {
     const t = await pickUnit(foes(p), '石化光線の対象を選択'); if (!t) return false;
@@ -1352,7 +1374,7 @@ function sanctForce() {
   for (const u of U()) if (u.hidden && u.sanct && !u.dead && baseLP(u) > 4000 && !U().some(v => v !== u && !v.dead && v.owner === u.owner && v.x === u.x && v.y === u.y)) {
     u.hidden = false; u.marked = false; u.sanct = false; u.noSanct = sKey(u.x, u.y); log(`${lnm(u)}のLPが4000を超えたため、強制的に公開された（${coord(u.x, u.y)}）`);
     const foe = U().find(v => !v.dead && !v.hidden && v.owner !== u.owner && v.x === u.x && v.y === u.y);
-    if (foe) { log(`同じマスに${lnm(foe)}がいたため、即座にバトル`); battle(u, foe); }
+    if (foe) { log(`同じマスに${lnm(foe)}がいたため、必ずバトルが行われる`); battle(u, foe, { reveal: true }); }
   }
 }
 function afterAction() { sanctForce(); checkAuras(); UI.render(); if (G.over != null) UI.gameOver(G.over); }
@@ -1527,6 +1549,7 @@ const AI = {
       for (const e of us.slice().sort((x, y) => (x.u ? aiUnitVal(x.u) : 0) - (y.u ? aiUnitVal(y.u) : 0))) { sel.push(e.c); if (o.validate(sel)) return sel; }
       return o.cancellable ? null : sel;
     }
+    if (coachAI() && o.prompt === 'ステップを進めるゴーレムを選択') { const g = us.find(e => e.u && e.u.stepNow === G.turn); if (g) return [g.c]; }
     const ranked = aiRankCells(o, a, us);
     if (!ranked.length) return o.cancellable ? null : [cells[0]];
     const r = ranked[AI.decide(a, ranked.length)];
@@ -1535,9 +1558,11 @@ const AI = {
   /* 選択肢への回答（UI.ask の代わり）。SC消費の警告は断る。魔法耐性は使う。それ以外は先頭（使う／はい）を基本に、探索で別案も試す */
   ask(msg, btns, who) {
     const a = who == null ? (G ? G.active : 0) : who;
+    if (/^⚠/.test(msg) && G && G.curSrc === 'reinforce') return btns.find(b => /はい|使用/.test(b)) || btns[0]; // 増援召喚：SpCが足りなければSCを使って支払う
     if (/^⚠/.test(msg)) return btns.find(b => /いいえ|やめる|キャンセル/.test(b)) || btns[btns.length - 1];
     if (/打ち消しますか/.test(msg)) return btns[0];
     let order = btns.slice();
+    if (/^クリエイトゴーレム：どちらを行いますか/.test(msg) && coachAI() && own(a).some(u => u.stepNow === G.turn)) return btns.find(b => b === 'ステップを進める') || btns[0]; // 魔法聖域から公開したゴーレムを進める
     if (msg === HID_Q) return HID_A[0]; // 潜伏できるキャラ（ブラッドスネーク）は必ず潜伏させる
     return order[AI.decide(a, order.length)];
   },
@@ -1847,6 +1872,10 @@ function aiGen(state, me, F, deep) {
         }
         const ev = { t: 'play', i, cid }; if (okEv(ev)) out.push(ev);
       });
+      if (coachAI()) { // 魔法聖域で守っていたゴーレムを公開したら、すぐクリエイトゴーレムでステップを進める
+        const g = own(me).find(u => !u.dead && !u.hidden && u.stepNow === G.turn && golemStep(u) && golemStep(u) < 3), k = g && out.find(e => e.t === 'play' && e.cid === 'createGolem');
+        if (k) return { evs: [k], forced: false };
+      }
       if (coachAI() && p.deck.length > 3) { // ドロー効果のカード（道標・ゴブリンの笛）は先に使う
     const gobAvail = p.deck.concat(p.grave).some(isGobCard); // 笛は、デッキか墓地に回収できるゴブリン系カードがある時だけ
     const k = out.find(e => e.t === 'play' && e.cid === 'signpost') || (gobAvail && out.find(e => e.t === 'play' && e.cid === 'gobFlute'));
@@ -1858,6 +1887,12 @@ function aiGen(state, me, F, deep) {
       }
       if (coachAI() && p.summons < 1 && p.extra === 0 && p.goblinSlots === 0 && goblinCount(p) >= 9 && out.some(e => e.t === 'play' && e.cid === 'hobGob')) { // ゴブリンを1体だけ出して終えるなら、優先してホブゴブリン
         for (let n = out.length - 1; n >= 0; n--) { const e = out[n]; if (e.t === 'play' && e.cid !== 'hobGob' && CARDS[e.cid].kind === 'char' && CARDS[e.cid].race === 'ゴブリン') out.splice(n, 1); }
+      }
+      if (coachAI() && out.some(e => e.t === 'play' && e.cid === 'reinforce')) { // 増援召喚：手札に出せるキャラが召喚枠より多いなら、ゴブリンウィザード等のSCを使ってでも使う（数が大事）
+        const chars = p.hand.filter(h => CARDS[h].kind === 'char');
+        const chain = p.summons < 1 && p.hand.includes('normalGob') && chars.some((h, i) => CARDS[h].race === 'ゴブリン' && CARDS[h].rank === 1 && !(h === 'normalGob' && chars.indexOf(h) === i)) ? 1 : 0;
+        const slots = (p.summons < 1 ? 1 : 0) + p.extra + p.goblinSlots + chain;
+        if (chars.length > slots) return { evs: [out.find(e => e.t === 'play' && e.cid === 'reinforce')], forced: false };
       }
       if (coachAI() && !(p.instinct && p.instinct.perm) && own(me).filter(u => CARDS[u.cid].race === 'ワイルド').length >= 3) { // 本能解放：種族ワイルドが盤に3体以上いるなら永続になるので優先して使う
         const k = out.find(e => e.t === 'play' && e.cid === 'instinct'); if (k) return { evs: [k], forced: false };
@@ -1875,6 +1910,7 @@ function aiGen(state, me, F, deep) {
         }
         if (ma && !(ma.t === 'twoAct')) { const ev = { t: ma.t, uid: u.uid }; if (okEv(ev)) { out.push(ev); if (['burn', 'angelFetch', 'frenzyGet'].includes(ma.t)) prioAb.push(ev); } }
         if (u.hidden && !u.sanct && (!coachAI() || snakeRevealOk(u, p))) { const ev = { t: 'reveal', uid: u.uid }; if (okEv(ev)) out.push(ev); }
+        if (u.hidden && u.sanct && coachAI() && sanctRevealOk(u, p)) { const ev = { t: 'reveal', uid: u.uid }; if (okEv(ev)) { out.push(ev); prioAb.push(ev); } } // 魔法聖域：条件が整ったら公開する
         if (hasW(u, 'flameSword') && !u.flameUsed) { const ev = { t: 'flame', uid: u.uid }; if (okEv(ev)) out.push(ev); }
         if (abU(u, 'archer') && !u.hidden) { const ev = { t: 'archer', uid: u.uid }; if (okEv(ev)) out.push(ev); }
         if (abU(u, 'scout') && !u.hidden) { const ev = { t: 'scout', uid: u.uid }; if (okEv(ev)) out.push(ev); }

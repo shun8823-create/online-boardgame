@@ -123,7 +123,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const dm = findDeck(me), da = findDeck(ai); if (!dm || !da) return;
     if (BEGC.loadResume() && !(await confirmBox('中断した対戦があります。新しく始めると、中断した対戦は破棄されます。よろしいですか？'))) return;
     BEGC.clearResume(); begin('stage', id); BEG.hints = s.hints && prog.verbosity !== 'off'; BEG.shop = s.shop; BEG.seat = 0; BEG.meDeck = me; BEG.aiDeck = ai; BEG.stageKey = id; BEG._abSeen = {};
-    ONL = mkONL(0); AI.sides = new Set([1]); newGame(mk(dm.list), mk(da.list)); G.players[1].name = 'AI'; G.opt = { coach: true }; if (!s.shop) G.opt.noShop = true; screen = 'battle'; show();
+    ONL = mkONL(0); AI.sides = new Set([1]); newGame(mk(dm.list), mk(da.list)); G.players[1].name = 'AI'; if (playerName()) G.players[0].name = playerName(); G.opt = { coach: true }; if (!s.shop) G.opt.noShop = true; screen = 'battle'; show();
     UI.toast(`あなたは先行です（相手：AI）。${s.shop ? '' : 'このステージではショップは使いません。'}`);
     startTurn(0).then(() => { UI.busy = false; runLoop(); paintCoach(); });
   }
