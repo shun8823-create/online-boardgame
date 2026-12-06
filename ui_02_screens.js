@@ -48,7 +48,7 @@ const pmenuForced = () => {   // 部屋に入っている間・探している�
 function pmenuSet(k, v) {
   const f = pmenuForced();
   if (f && !(k === 'sec' && v === 'multi') && !(k === 'ol' && v === f)) { UI.toast('部屋に入っている間・相手を探している間は、切り替えられません。先に「部屋を出る」または「キャンセル」を押してください'); return; }
-  if (k === 'sec') PMENU.sec = v === 'multi' ? 'multi' : 'solo'; else if (k === 'ol') PMENU.ol = (v === 'random' && typeof lobbyNetHTML === 'function') ? 'random' : 'room';
+  if (k === 'sec') PMENU.sec = v === 'multi' ? 'multi' : 'solo'; else if (k === 'ol') PMENU.ol = v === 'random' ? 'random' : 'room';
   renderPrep();
 }
 function renderPrep() {
@@ -61,13 +61,13 @@ function renderPrep() {
   <button class="btn main" data-act="startAI" ${okM && okI && !deckLocked() ? '' : 'disabled'}>CPUと対戦開始</button>${okM && okI ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<p class="note">AIは盤面・手札を見て、キャラの配置・スペル／アイテムの使用・購入・移動・攻撃を自動で行う簡易的なものです（アビリティの起動や非公開の駆け引きは行いません）。</p><hr>`;
   const lockHTML = deckLocked() ? `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、他の対戦（ソロプレイ・同じ端末・オンライン）は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面に戻る</button></div>` : '';
   const fz = pmenuForced(); if (fz) { PMENU.sec = 'multi'; PMENU.ol = fz; }
-  const hasRand = typeof lobbyNetHTML === 'function'; if (!hasRand && PMENU.ol === 'random') PMENU.ol = 'room';
-  const tb = (k, v, t, on) => `<button type="button" class="btn ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${t}</button>`;
-  const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi')}</div>`;
-  const olTabs = `<div class="bar pmenu">${hasRand ? tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random') : ''}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room')}</div>`;
+  const hasRand = typeof lobbyNetHTML === 'function';   // 共通ロビーが無い版でもタブは隠さず、案内を出す
+  const tb = (k, v, t, on, art) => `<button type="button" class="btn${art ? ' modetile' : ''} ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${art ? `<span class="mt-art ai-${art}"></span>` : ''}${t}</button>`;
+  const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo', 'redDragon')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi', 'stormEagle')}</div>`;
+  const olTabs = `<div class="bar pmenu">${tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random', 'blizzard')}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room', 'thunderStorm')}</div>`;
   const soloHTML = `${aiHTML.replace(/<hr>$/, '')}${typeof questHTML === 'function' ? questHTML() : ''}`;   // マルチプレイと同じ「見出し＋内容」を縦に並べる
   const matchedRoom = typeof LOB !== 'undefined' && LOB && LOB.matched;
-  const olBody = PMENU.ol === 'random' ? `${lobbyNetHTML()}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
+  const olBody = PMENU.ol === 'random' ? `${hasRand ? lobbyNetHTML() : '<h3 style="margin-top:22px">ランダムマッチ</h3><div class="panel">この版（オンライン簡易版）では、ランダムマッチは使えません。<br><span class="note">共通ロビー対応版の taisen-board-game-p2p.html、または GitHub Pages 版を開いてください。</span></div>'}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
   const multiHTML = `<h3>同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a)}</select>${info(PREP.a)}</div>
   <div class="panel" style="min-width:300px"><h3>後攻</h3><select data-sel="prep.b">${opt(PREP.b)}</select>${info(PREP.b)}</div></div>
   <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」（ランダムマッチ／ルームマッチ）を使ってください。</p>

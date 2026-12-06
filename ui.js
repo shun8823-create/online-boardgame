@@ -170,7 +170,7 @@ const pmenuForced = () => {   // 部屋に入っている間・探している�
 function pmenuSet(k, v) {
   const f = pmenuForced();
   if (f && !(k === 'sec' && v === 'multi') && !(k === 'ol' && v === f)) { UI.toast('部屋に入っている間・相手を探している間は、切り替えられません。先に「部屋を出る」または「キャンセル」を押してください'); return; }
-  if (k === 'sec') PMENU.sec = v === 'multi' ? 'multi' : 'solo'; else if (k === 'ol') PMENU.ol = (v === 'random' && typeof lobbyNetHTML === 'function') ? 'random' : 'room';
+  if (k === 'sec') PMENU.sec = v === 'multi' ? 'multi' : 'solo'; else if (k === 'ol') PMENU.ol = v === 'random' ? 'random' : 'room';
   renderPrep();
 }
 function renderPrep() {
@@ -183,13 +183,13 @@ function renderPrep() {
   <button class="btn main" data-act="startAI" ${okM && okI && !deckLocked() ? '' : 'disabled'}>CPUと対戦開始</button>${okM && okI ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<p class="note">AIは盤面・手札を見て、キャラの配置・スペル／アイテムの使用・購入・移動・攻撃を自動で行う簡易的なものです（アビリティの起動や非公開の駆け引きは行いません）。</p><hr>`;
   const lockHTML = deckLocked() ? `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、他の対戦（ソロプレイ・同じ端末・オンライン）は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面に戻る</button></div>` : '';
   const fz = pmenuForced(); if (fz) { PMENU.sec = 'multi'; PMENU.ol = fz; }
-  const hasRand = typeof lobbyNetHTML === 'function'; if (!hasRand && PMENU.ol === 'random') PMENU.ol = 'room';
-  const tb = (k, v, t, on) => `<button type="button" class="btn ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${t}</button>`;
-  const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi')}</div>`;
-  const olTabs = `<div class="bar pmenu">${hasRand ? tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random') : ''}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room')}</div>`;
+  const hasRand = typeof lobbyNetHTML === 'function';   // 共通ロビーが無い版でもタブは隠さず、案内を出す
+  const tb = (k, v, t, on, art) => `<button type="button" class="btn${art ? ' modetile' : ''} ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${art ? `<span class="mt-art ai-${art}"></span>` : ''}${t}</button>`;
+  const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo', 'redDragon')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi', 'stormEagle')}</div>`;
+  const olTabs = `<div class="bar pmenu">${tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random', 'blizzard')}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room', 'thunderStorm')}</div>`;
   const soloHTML = `${aiHTML.replace(/<hr>$/, '')}${typeof questHTML === 'function' ? questHTML() : ''}`;   // マルチプレイと同じ「見出し＋内容」を縦に並べる
   const matchedRoom = typeof LOB !== 'undefined' && LOB && LOB.matched;
-  const olBody = PMENU.ol === 'random' ? `${lobbyNetHTML()}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
+  const olBody = PMENU.ol === 'random' ? `${hasRand ? lobbyNetHTML() : '<h3 style="margin-top:22px">ランダムマッチ</h3><div class="panel">この版（オンライン簡易版）では、ランダムマッチは使えません。<br><span class="note">共通ロビー対応版の taisen-board-game-p2p.html、または GitHub Pages 版を開いてください。</span></div>'}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
   const multiHTML = `<h3>同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a)}</select>${info(PREP.a)}</div>
   <div class="panel" style="min-width:300px"><h3>後攻</h3><select data-sel="prep.b">${opt(PREP.b)}</select>${info(PREP.b)}</div></div>
   <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」（ランダムマッチ／ルームマッチ）を使ってください。</p>
@@ -1081,7 +1081,8 @@ async function startOnline() {
    既存の関数を「包む」形で、初心者モードの時（BEG.on）だけ動く。オンライン・同じ端末対戦では何も起きない。 */
 const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true, ended: false, ret: false, meDeck: null, aiDeck: null, bubble: null, open: true, collapsed: false };
 (function () {
-  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {} };
+  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null };
+  const QART = { S1: 'rookieAdv', S2: 'normalGob', S3: 'staminaPotion', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
   const findDeck = id => BEG_DECKS[id] || allDecks().find(d => d.id === id);
@@ -1101,21 +1102,34 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const lock = deckLocked(), rs = BEGC.loadResume();
     const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length;
     const optD = (sel, ids) => ids.map(id => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(deckName(id))}</option>`).join('');
-    let h = `<h3 style="margin-top:22px">クエスト</h3><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">クエスト ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。</span></div>`;
+    let h = `<h3 style="margin-top:22px">クエスト <span class="badge qcount">${cleared} / ${BEG_STAGES.length} クリア</span></h3>`;
     if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、クエストは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
     if (BEG.on && BEG.kind === 'stage') h += `<div class="panel" style="border-color:#c9a45a"><b>クエストの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
     if (rs && !BEG.on) h += rs.bad ? `<div class="panel"><b>中断した対戦</b>：${esc(rs.bad)}　<button class="btn sm" data-beg="dropResume">破棄する</button></div>`
       : `<div class="panel" style="border-color:#c9a45a"><b>▶ 中断した対戦があります</b>：${esc((BEG_STAGES.find(s => s.id === rs.meta.id) || {}).title || '')}（ターン${(() => { try { return JSON.parse(rs.snap).G.turn; } catch (e) { return '?'; } })()}・${fmtT(rs.ts)}保存）<br><button class="btn main" data-beg="resume" ${lock ? 'disabled' : ''}>続きから</button> <button class="btn sm" data-beg="dropResume">破棄する</button></div>`;
-    h += `<p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
+    // 一覧は文字を最小限（絵・名前・状態だけ）。説明・デッキ選択・開始は、カードを押すと下に出る
+    const ids = decksOpen();
+    h += `<div class="qcar" data-car-root><button type="button" class="qnav prev" data-car="-1" aria-label="前のクエスト" disabled>‹</button><div class="qcar-track">`;
     BEG_STAGES.forEach((s, i) => {
-      const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, ids = decksOpen(); const sel = BUI.sel[s.id] || {};
-      const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
-      h += `<div class="panel" style="width:300px;margin:0;${op ? '' : 'opacity:.5'}"><b>${c ? '✅ ' : op ? '' : '🔒 '}${s.id}　${esc(s.title)}</b><div class="note">${esc(s.intro)}</div>
-      <div class="note" style="margin-top:4px">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, ids)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
-      <div class="note">${s.shop ? 'ショップあり' : 'ショップなし'}／${s.hints ? '案内あり' : '案内なし'}${s.unlock ? '／勝つと「' + esc(deckName(s.unlock)) + '」が開放' : ''}</div>
-      <button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div>`;
+      const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, art = QART[s.id];
+      h += `<button type="button" class="qcard${op ? '' : ' locked'}${c ? ' clear' : ''}${BUI.q === s.id ? ' sel' : ''}" data-beg="qopen" data-id="${s.id}" aria-pressed="${BUI.q === s.id}">
+        <span class="qart${art ? ' ai-' + art : ' noart'}">${art ? '' : '<i>✦</i>'}</span>
+        <span class="qcap"><span class="qid">${s.id}</span><span class="qtitle">${esc(s.title)}</span><span class="qst">${c ? '✅ クリア' : op ? '挑戦できます' : '🔒 未開放'}</span></span></button>`;
     });
-    h += `</div><h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
+    h += `</div><button type="button" class="qnav next" data-car="1" aria-label="次のクエスト">›</button></div>`;
+    const qi = BEG_STAGES.findIndex(s => s.id === BUI.q);
+    if (qi >= 0) {
+      const s = BEG_STAGES[qi], op = stageOpen(qi), c = prog.stages[s.id] && prog.stages[s.id].clear, sel = BUI.sel[s.id] || {};
+      const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
+      h += `<div class="panel qdetail"><div class="qdh"><b>${s.id}　${esc(s.title)}</b><button type="button" class="btn sm" data-beg="qclose">閉じる</button></div>
+      <p>${esc(s.intro)}</p>
+      <div class="note">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, ids)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
+      <div class="note">${s.shop ? 'ショップあり' : 'ショップなし'}／${s.hints ? '案内あり' : '案内なし'}${s.unlock ? '／勝つと「' + esc(deckName(s.unlock)) + '」が開放' : ''}</div>
+      <div class="note">AIの強さは通常モードと同じです。途中で中断して、続きから再開もできます。</div>
+      ${op ? '' : '<div class="note">前のクエストをクリアすると挑戦できます。</div>'}
+      <div class="bar"><button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div></div>`;
+    }
+    h += `<h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
     return h;
   }
   window.questHTML = questHTML;
@@ -1167,6 +1181,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const el = e.target.closest('[data-beg]'); if (!el) return; const a = el.dataset.beg, id = el.dataset.id;
     switch (a) {
       case 'lesson': return startLesson(id);
+      case 'qopen': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = BUI.q === id ? null : id; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
+      case 'qclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'stage': return startStage(id);
       case 'resume': return resumeStage();
       case 'dropResume': BEGC.clearResume(); return refresh();
@@ -1936,6 +1952,59 @@ function blForceExit() {
   window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
   // 結果画面を閉じた（G=null）など、show() を通らずに状態が変わった場合の取りこぼし防止
   setInterval(() => { try { blSync(); } catch (e) { } }, 1000);
+})();
+/* ---------- デザイン用の補助（表示だけ） ----------
+   ・各画面の先頭に、既存のカードイラスト（加工なし）を並べたヒーロー帯を出す。ゲームの処理・状態には触れない。
+   ・#app が描き換えられるたびに（どの描画経路でも）自動で付け直す。対戦画面には出さない。 */
+(function () {
+  const HERO = {
+    beg: { k: 'TUTORIAL', t: '入門', s: 'レッスンで基本のルールを学び、最初の一歩を踏み出そう', a: ['rookieAdv', 'paladin', 'vetMage'] },
+    cards: { k: 'CARD LIBRARY', t: 'カード一覧', s: 'すべてのカードの能力とイラストを確認できます', a: ['angelHigh', 'redDragon', 'kraken'] },
+    builder: { k: 'DECK BUILDING', t: 'デッキ構築', s: '30枚のデッキを組んで、自分だけの戦術をつくろう', a: ['knightCaptain', 'heroSword', 'iceWitch'] },
+    prep: { k: 'BATTLE', t: '対戦', s: '', a: ['hero', 'redDragon', 'angelHigh'] }
+  };
+  const heroFor = () => {
+    const h = HERO[screen]; if (!h) return null;
+    if (screen !== 'prep') return h;
+    const multi = typeof PMENU !== 'undefined' && PMENU.sec === 'multi';
+    return Object.assign({}, h, multi ? { s: '同じ端末で、またはオンラインで、腕を競おう', a: ['paladin', 'blackWolf', 'moonDragon'] } : { s: 'CPUとの対戦と、クエストに挑もう', a: ['hero', 'redDragon', 'vetRanger'] });
+  };
+  const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function paint() {
+    try {
+      const app = document.getElementById('app'); if (!app) return;
+      const h = heroFor(), cur = app.querySelector(':scope > .hero');
+      document.body.dataset.scr = screen;
+      if (!h) { if (cur) cur.remove(); app.removeAttribute('data-hero'); return; }
+      const key = screen + '|' + h.s;
+      if (cur && cur.dataset.key === key) { app.setAttribute('data-hero', ''); return; }
+      if (cur) cur.remove();
+      const el = document.createElement('div'); el.className = 'hero'; el.dataset.key = key; el.setAttribute('role', 'banner');
+      el.innerHTML = `<div class="hbg ai-${h.a[0]}"></div><div class="htx"><div class="hkick">${esc2(h.k)}</div><div class="htitle">${esc2(h.t)}</div>${h.s ? `<div class="hsub">${esc2(h.s)}</div>` : ''}</div><div class="harts" aria-hidden="true">${h.a.map(id => `<div class="hart ai-${id}"></div>`).join('')}</div>`;
+      app.insertBefore(el, app.firstChild); app.setAttribute('data-hero', '');
+    } catch (e) { }
+  }
+  const app = document.getElementById('app');
+  if (app) new MutationObserver(paint).observe(app, { childList: true });
+  paint();
+})();
+
+/* クエスト・カルーセルの前へ／次へ（表示枚数分ずつ送る）と端のボタン無効化 */
+(function () {
+  function sync(root) {
+    const tr = root.querySelector('.qcar-track'); if (!tr) return;
+    const p = root.querySelector('.qnav.prev'), n = root.querySelector('.qnav.next');
+    if (p) p.disabled = tr.scrollLeft <= 2;
+    if (n) n.disabled = tr.scrollLeft + tr.clientWidth >= tr.scrollWidth - 2;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-car]'); if (!b) return;
+    const root = b.closest('[data-car-root]'), tr = root.querySelector('.qcar-track');
+    tr.scrollBy({ left: (+b.dataset.car) * tr.clientWidth, behavior: 'smooth' });
+  });
+  document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qcar-track')) sync(e.target.closest('[data-car-root]')); }, true);
+  new MutationObserver(() => document.querySelectorAll('[data-car-root]').forEach(sync)).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', () => document.querySelectorAll('[data-car-root]').forEach(sync));
 })();
 /* ---------- イベント ---------- */
 let lpTimer = null, lpFired = false;

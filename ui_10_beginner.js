@@ -3,7 +3,8 @@
    既存の関数を「包む」形で、初心者モードの時（BEG.on）だけ動く。オンライン・同じ端末対戦では何も起きない。 */
 const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true, ended: false, ret: false, meDeck: null, aiDeck: null, bubble: null, open: true, collapsed: false };
 (function () {
-  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {} };
+  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null };
+  const QART = { S1: 'rookieAdv', S2: 'normalGob', S3: 'staminaPotion', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
   const findDeck = id => BEG_DECKS[id] || allDecks().find(d => d.id === id);
@@ -23,21 +24,34 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const lock = deckLocked(), rs = BEGC.loadResume();
     const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length;
     const optD = (sel, ids) => ids.map(id => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(deckName(id))}</option>`).join('');
-    let h = `<h3 style="margin-top:22px">クエスト</h3><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">クエスト ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。</span></div>`;
+    let h = `<h3 style="margin-top:22px">クエスト <span class="badge qcount">${cleared} / ${BEG_STAGES.length} クリア</span></h3>`;
     if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、クエストは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
     if (BEG.on && BEG.kind === 'stage') h += `<div class="panel" style="border-color:#c9a45a"><b>クエストの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
     if (rs && !BEG.on) h += rs.bad ? `<div class="panel"><b>中断した対戦</b>：${esc(rs.bad)}　<button class="btn sm" data-beg="dropResume">破棄する</button></div>`
       : `<div class="panel" style="border-color:#c9a45a"><b>▶ 中断した対戦があります</b>：${esc((BEG_STAGES.find(s => s.id === rs.meta.id) || {}).title || '')}（ターン${(() => { try { return JSON.parse(rs.snap).G.turn; } catch (e) { return '?'; } })()}・${fmtT(rs.ts)}保存）<br><button class="btn main" data-beg="resume" ${lock ? 'disabled' : ''}>続きから</button> <button class="btn sm" data-beg="dropResume">破棄する</button></div>`;
-    h += `<p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
+    // 一覧は文字を最小限（絵・名前・状態だけ）。説明・デッキ選択・開始は、カードを押すと下に出る
+    const ids = decksOpen();
+    h += `<div class="qcar" data-car-root><button type="button" class="qnav prev" data-car="-1" aria-label="前のクエスト" disabled>‹</button><div class="qcar-track">`;
     BEG_STAGES.forEach((s, i) => {
-      const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, ids = decksOpen(); const sel = BUI.sel[s.id] || {};
-      const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
-      h += `<div class="panel" style="width:300px;margin:0;${op ? '' : 'opacity:.5'}"><b>${c ? '✅ ' : op ? '' : '🔒 '}${s.id}　${esc(s.title)}</b><div class="note">${esc(s.intro)}</div>
-      <div class="note" style="margin-top:4px">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, ids)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
-      <div class="note">${s.shop ? 'ショップあり' : 'ショップなし'}／${s.hints ? '案内あり' : '案内なし'}${s.unlock ? '／勝つと「' + esc(deckName(s.unlock)) + '」が開放' : ''}</div>
-      <button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div>`;
+      const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, art = QART[s.id];
+      h += `<button type="button" class="qcard${op ? '' : ' locked'}${c ? ' clear' : ''}${BUI.q === s.id ? ' sel' : ''}" data-beg="qopen" data-id="${s.id}" aria-pressed="${BUI.q === s.id}">
+        <span class="qart${art ? ' ai-' + art : ' noart'}">${art ? '' : '<i>✦</i>'}</span>
+        <span class="qcap"><span class="qid">${s.id}</span><span class="qtitle">${esc(s.title)}</span><span class="qst">${c ? '✅ クリア' : op ? '挑戦できます' : '🔒 未開放'}</span></span></button>`;
     });
-    h += `</div><h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
+    h += `</div><button type="button" class="qnav next" data-car="1" aria-label="次のクエスト">›</button></div>`;
+    const qi = BEG_STAGES.findIndex(s => s.id === BUI.q);
+    if (qi >= 0) {
+      const s = BEG_STAGES[qi], op = stageOpen(qi), c = prog.stages[s.id] && prog.stages[s.id].clear, sel = BUI.sel[s.id] || {};
+      const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
+      h += `<div class="panel qdetail"><div class="qdh"><b>${s.id}　${esc(s.title)}</b><button type="button" class="btn sm" data-beg="qclose">閉じる</button></div>
+      <p>${esc(s.intro)}</p>
+      <div class="note">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, ids)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
+      <div class="note">${s.shop ? 'ショップあり' : 'ショップなし'}／${s.hints ? '案内あり' : '案内なし'}${s.unlock ? '／勝つと「' + esc(deckName(s.unlock)) + '」が開放' : ''}</div>
+      <div class="note">AIの強さは通常モードと同じです。途中で中断して、続きから再開もできます。</div>
+      ${op ? '' : '<div class="note">前のクエストをクリアすると挑戦できます。</div>'}
+      <div class="bar"><button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div></div>`;
+    }
+    h += `<h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
     return h;
   }
   window.questHTML = questHTML;
@@ -89,6 +103,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const el = e.target.closest('[data-beg]'); if (!el) return; const a = el.dataset.beg, id = el.dataset.id;
     switch (a) {
       case 'lesson': return startLesson(id);
+      case 'qopen': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = BUI.q === id ? null : id; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
+      case 'qclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'stage': return startStage(id);
       case 'resume': return resumeStage();
       case 'dropResume': BEGC.clearResume(); return refresh();
