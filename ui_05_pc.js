@@ -5,7 +5,8 @@ function fitBoard() { // パソコン：盤が画面に収まるようマスの�
   if (sd) { document.documentElement.style.setProperty('--sideh', Math.max(300, window.innerHeight - sd.getBoundingClientRect().top - 12) + 'px'); const hg = sd.querySelector('.hgrid'); if (hg) document.documentElement.style.setProperty('--hz', Math.max(0.3, ((hg.clientWidth - 18) / 4) / 190).toFixed(3)); hg.style.minHeight = ''; const pr = document.createElement('div'); pr.className = 'hcard'; pr.style.cssText = `visibility:hidden;position:absolute;width:${(hg.clientWidth - 18) / 4}px`; pr.innerHTML = cardHTML(Object.keys(CARDS)[0], { cls: 'sm' }); hg.appendChild(pr); const ch = pr.getBoundingClientRect().height; pr.remove(); if (ch > 20) hg.style.minHeight = (ch * 2 + 6).toFixed(1) + 'px'; } // 手札が1段でも、手札欄は縦2段分の高さに固定（戦況ログの大きさを一定に）
   b.style.removeProperty('--cs'); let cs = c.getBoundingClientRect().height;
   for (let k = 0; k < 4; k++) {
-    const over = bm.lastElementChild.getBoundingClientRect().bottom + 20 - window.innerHeight; if (Math.abs(over) <= 3) break;
+    const lastVis = [...bm.children].reverse().find(e => e.offsetHeight > 0) || bm.lastElementChild;   // 非表示（スマホ専用）の要素は無視
+    const over = lastVis.getBoundingClientRect().bottom + 20 - window.innerHeight; if (Math.abs(over) <= 3) break;
     const n = Math.max(36, Math.min(150, cs - over / 7)); if (Math.abs(n - cs) < 0.5) break; cs = n; b.style.setProperty('--cs', cs.toFixed(1) + 'px');
   }
 }

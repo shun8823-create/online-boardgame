@@ -513,7 +513,8 @@ body.inbattle header nav{display:none}
 html{scroll-behavior:auto!important}
 @media(max-width:1000px){
   /* 選択の案内（対象を選んでください等）は画面下に浮かべ、レイアウトを押し下げない */
-  .pkpanel:not(.pkfloat){position:fixed!important;left:8px;right:8px;bottom:8px;z-index:250;margin:0!important;box-shadow:0 6px 18px #000d}
+  .pkpanel:not(.pkfloat){position:fixed!important;top:auto!important;height:auto!important;max-height:30vh;overflow:auto;left:8px;right:8px;bottom:8px;z-index:250;margin:0!important;padding:6px 10px!important;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;box-shadow:0 6px 18px #000d;background:#0d1013f2}
+  .pkpanel:not(.pkfloat) .bar{margin:0!important}.pkpanel:not(.pkfloat) .btn{min-height:40px;padding:4px 14px}.pkpanel:not(.pkfloat) .note{margin:0}
 }
 
 /* =====================================================================

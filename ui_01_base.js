@@ -40,7 +40,21 @@ const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
 const STATUS_ICON = { burn: '🔥', chill: '❄', frost: '🧊', poison: '☠', venom: '☠☠', petrify: '🪨', paralyze: '⚡' };
 const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
 
-function cardSort(a, b) { const A = CARDS[a], Bc = CARDS[b]; return KIND_ORDER[A.kind] - KIND_ORDER[Bc.kind] || A.rank - Bc.rank || A.name.localeCompare(Bc.name, 'ja'); }
+// カードの並び順（カード一覧・デッキ構築・デッキ表示で共通）：種類 → ランク → 名前。
+// 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。
+const ORDER_MOVES = [   // [動かすカード, 'after'|'before', 基準カード]（記載順に適用）
+  ['killerTiger', 'after', 'blackWolf'], ['sahagin', 'before', 'merfolk'], ['hobGob', 'after', 'normalGob'], ['gobWiz', 'after', 'hobGob'],
+  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'tkMutate']];
+let _cardPos = null;
+function cardPos() {
+  if (_cardPos) return _cardPos;
+  const rk = c => c.angel ? 3.5 : c.rank;
+  const base = (a, b) => { const A = CARDS[a], Bc = CARDS[b]; return KIND_ORDER[A.kind] - KIND_ORDER[Bc.kind] || rk(A) - rk(Bc) || (A.angel && Bc.angel ? (A.ac || 0) - (Bc.ac || 0) : 0) || A.name.localeCompare(Bc.name, 'ja'); };
+  const arr = Object.keys(CARDS).sort(base);
+  ORDER_MOVES.forEach(([x, w, y]) => { const xi = arr.indexOf(x), yi0 = arr.indexOf(y); if (xi < 0 || yi0 < 0) return; arr.splice(xi, 1); const yi = arr.indexOf(y); arr.splice(w === 'after' ? yi + 1 : yi, 0, x); });
+  _cardPos = {}; arr.forEach((k, i) => _cardPos[k] = i); return _cardPos;
+}
+function cardSort(a, b) { const P = cardPos(); return P[a] - P[b]; }
 function filterIds(f, deck) {
   return (deck ? DECK_IDS : CARD_IDS).filter(id => {
     const c = CARDS[id];

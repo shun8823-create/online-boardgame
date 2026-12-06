@@ -40,7 +40,21 @@ const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
 const STATUS_ICON = { burn: '🔥', chill: '❄', frost: '🧊', poison: '☠', venom: '☠☠', petrify: '🪨', paralyze: '⚡' };
 const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
 
-function cardSort(a, b) { const A = CARDS[a], Bc = CARDS[b]; return KIND_ORDER[A.kind] - KIND_ORDER[Bc.kind] || A.rank - Bc.rank || A.name.localeCompare(Bc.name, 'ja'); }
+// カードの並び順（カード一覧・デッキ構築・デッキ表示で共通）：種類 → ランク → 名前。
+// 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。
+const ORDER_MOVES = [   // [動かすカード, 'after'|'before', 基準カード]（記載順に適用）
+  ['killerTiger', 'after', 'blackWolf'], ['sahagin', 'before', 'merfolk'], ['hobGob', 'after', 'normalGob'], ['gobWiz', 'after', 'hobGob'],
+  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'tkMutate']];
+let _cardPos = null;
+function cardPos() {
+  if (_cardPos) return _cardPos;
+  const rk = c => c.angel ? 3.5 : c.rank;
+  const base = (a, b) => { const A = CARDS[a], Bc = CARDS[b]; return KIND_ORDER[A.kind] - KIND_ORDER[Bc.kind] || rk(A) - rk(Bc) || (A.angel && Bc.angel ? (A.ac || 0) - (Bc.ac || 0) : 0) || A.name.localeCompare(Bc.name, 'ja'); };
+  const arr = Object.keys(CARDS).sort(base);
+  ORDER_MOVES.forEach(([x, w, y]) => { const xi = arr.indexOf(x), yi0 = arr.indexOf(y); if (xi < 0 || yi0 < 0) return; arr.splice(xi, 1); const yi = arr.indexOf(y); arr.splice(w === 'after' ? yi + 1 : yi, 0, x); });
+  _cardPos = {}; arr.forEach((k, i) => _cardPos[k] = i); return _cardPos;
+}
+function cardSort(a, b) { const P = cardPos(); return P[a] - P[b]; }
 function filterIds(f, deck) {
   return (deck ? DECK_IDS : CARD_IDS).filter(id => {
     const c = CARDS[id];
@@ -446,9 +460,9 @@ function renderBattle() {
   $('#app').innerHTML = `<div class="turnbar"><span class="badge serif">ターン${G.turn}　${ap.name}（${ap.count}ターン目）${ONL ? (mineTurn ? '【あなたの番】' : (ONL.ai ? '【AIの番】' : '【相手の番】')) : ''}</span><span class="badge phasebadge">${phaseName}</span>
   <button class="btn main" data-act="toAction" ${G.phase === 'main' && mineTurn ? '' : 'disabled'}>アクションステップへ</button><button class="btn endturn" data-act="endTurn" ${(G.phase === 'main' || G.phase === 'action') && mineTurn ? '' : 'disabled'}>ターン終了</button>
   ${pcv ? '' : `<button class="btn ${UI.hideHand ? 'on' : ''}" data-act="togHand">${UI.hideHand ? '🃏手札を表示' : '🃏手札を隠す'}</button>`}<button class="btn" data-act="grave" data-i="0">先行墓地(${G.players[0].grave.length})</button><button class="btn" data-act="grave" data-i="1">後攻墓地(${G.players[1].grave.length})</button><button class="btn danger" data-act="giveup" ${mineTurn ? '' : 'disabled'}>投了</button></div>${UI.wait ? `<div id="waitfloat">⏳ ${esc(UI.wait)}</div>` : ''}
-  <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b>${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div><div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のR2カード</button></div>
+  <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note mob-only" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div>${G.lap || (G.assault && G.assault.turn === G.turn) ? `<div class="note" style="margin-bottom:4px">${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div>` : ''}<div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のR2カード</button></div>
   <div class="boardwrap"><div class="rowlabels">${[0, 1, 2, 3, 4, 5, 6].map(ry => `<span>${String.fromCharCode(65 + (flip ? 6 - ry : ry))}</span>`).join('')}</div><div class="board${flip ? ' flip' : ''}">${cells}</div><div></div><div class="collabels">${[0, 1, 2, 3, 4, 5, 6].map(rx => `<span>${(flip ? 6 - rx : rx) + 1}</span>`).join('')}</div></div>${zoneLeg ? `<div class="zlegs">${zoneLeg}</div>` : ''}
-  <div class="note desk-only" style="margin-top:4px">${VW() === 0 ? 'ホーム＝G〜E列／ボーダー＝D列／エネミー＝C〜A列' : 'ホーム＝A〜C列／ボーダー＝D列／エネミー＝E〜G列'}（先行はG列側、後攻はA列側。自分の陣地は画面の下側）。 山札${p.deck.length}枚・墓地${p.grave.length}枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
+  <div class="note mob-only" style="margin-top:4px">自分（${p.name}）：手札${p.hand.length}枚　山札${p.deck.length}枚　墓地${p.grave.length}枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
   <div class="bside"><div id="hovp"></div>${pkp}${selp}<div class="panel desk-only logp"><b class="serif">戦況ログ</b><div class="log">${G.log.slice(0, 60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>${pcv ? handPC : ''}</div>
   ${pcv ? '' : `<div class="bhand ${hh ? 'hid' : ''}"><h3 style="margin:0 0 2px">${p.name}の手札（${p.hand.length}）${hh ? `<span class="note">　${UI.hideHand ? '非表示中' : '選択中のため一時的に非表示'}</span>` : ''}</h3>${hh ? '' : `<div class="hand">${hand}</div>`}</div>`}
   <div class="bshop"><div class="panel desk-only binfo"><b class="serif">自分（${p.name}）</b><div class="kv">山札${p.deck.length}／墓地${p.grave.length}／手札${p.hand.length}<br><b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b><br>配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div><hr style="border:0;border-top:1px solid #3a4046"><b class="serif">相手（${o.name}）</b><div class="kv">山札${o.deck.length}／墓地${o.grave.length}／手札${o.hand.length}<br><b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div></div>${shopHTML(p, G.phase === 'main' && !UI.busy && mineTurn)}</div></div>
@@ -465,7 +479,8 @@ function fitBoard() { // パソコン：盤が画面に収まるようマスの�
   if (sd) { document.documentElement.style.setProperty('--sideh', Math.max(300, window.innerHeight - sd.getBoundingClientRect().top - 12) + 'px'); const hg = sd.querySelector('.hgrid'); if (hg) document.documentElement.style.setProperty('--hz', Math.max(0.3, ((hg.clientWidth - 18) / 4) / 190).toFixed(3)); hg.style.minHeight = ''; const pr = document.createElement('div'); pr.className = 'hcard'; pr.style.cssText = `visibility:hidden;position:absolute;width:${(hg.clientWidth - 18) / 4}px`; pr.innerHTML = cardHTML(Object.keys(CARDS)[0], { cls: 'sm' }); hg.appendChild(pr); const ch = pr.getBoundingClientRect().height; pr.remove(); if (ch > 20) hg.style.minHeight = (ch * 2 + 6).toFixed(1) + 'px'; } // 手札が1段でも、手札欄は縦2段分の高さに固定（戦況ログの大きさを一定に）
   b.style.removeProperty('--cs'); let cs = c.getBoundingClientRect().height;
   for (let k = 0; k < 4; k++) {
-    const over = bm.lastElementChild.getBoundingClientRect().bottom + 20 - window.innerHeight; if (Math.abs(over) <= 3) break;
+    const lastVis = [...bm.children].reverse().find(e => e.offsetHeight > 0) || bm.lastElementChild;   // 非表示（スマホ専用）の要素は無視
+    const over = lastVis.getBoundingClientRect().bottom + 20 - window.innerHeight; if (Math.abs(over) <= 3) break;
     const n = Math.max(36, Math.min(150, cs - over / 7)); if (Math.abs(n - cs) < 0.5) break; cs = n; b.style.setProperty('--cs', cs.toFixed(1) + 'px');
   }
 }
