@@ -3,7 +3,9 @@
    既存の関数を「包む」形で、初心者モードの時（BEG.on）だけ動く。オンライン・同じ端末対戦では何も起きない。 */
 const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true, ended: false, ret: false, meDeck: null, aiDeck: null, bubble: null, open: true, collapsed: false };
 (function () {
-  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null };
+  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null, l: null };
+  const LART = { L1: 'signpost', L2: 'rookieAdv', L3: 'vetAdv', L4: 'normalGob', L5: 'rookieMage', L6: 'fireball', L7: 'avatar', L8: 'swordFine', L9: 'shopTicket', L10: 'tkFrenzy' };   // レッスンのイラスト（既存のカード絵）
+  const lessonOpen = i => i === 0 || !!prog.lessons[BEG_LESSONS[i].id] || !!prog.lessons[BEG_LESSONS[i - 1].id];
   const QART = { S1: 'rookieAdv', S2: 'normalGob', S3: 'staminaPotion', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
@@ -58,10 +60,25 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   function renderBeg() {
     const lock = deckLocked();
     const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
-    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。<br>旧「入門対戦」は<b>「④ 対戦 → ソロプレイ → クエスト」</b>に移動しました（デッキの特徴と戦い方も同じ場所です）。</span></div>`;
+    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。</span></div>`;
     if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスンは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
     if (BEG.on && BEG.kind === 'lesson') h += `<div class="panel" style="border-color:#c9a45a"><b>レッスンの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
-    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
+    h += `<h3>レッスン <span class="badge qcount">${doneL} / ${BEG_LESSONS.length} 完了</span></h3>`;
+    h += `<div class="qcar" data-car-root><button type="button" class="qnav prev" data-car="-1" aria-label="前のレッスン" disabled>‹</button><div class="qcar-track">`;
+    BEG_LESSONS.forEach((l, i) => {
+      const op = lessonOpen(i), c = !!prog.lessons[l.id], art = LART[l.id];
+      h += `<button type="button" class="qcard${op ? '' : ' locked'}${c ? ' clear' : ''}${BUI.l === l.id ? ' sel' : ''}" data-beg="lopen" data-id="${l.id}" aria-pressed="${BUI.l === l.id}">
+        <span class="qart${art ? ' ai-' + art : ' noart'}">${art ? '' : '<i>✦</i>'}</span>
+        <span class="qcap"><span class="qid">${l.id}</span><span class="qtitle">${esc(l.title)}</span><span class="qst">${c ? '✅ 完了' : op ? '挑戦できます' : '🔒 未開放'}</span></span></button>`;
+    });
+    h += `</div><button type="button" class="qnav next" data-car="1" aria-label="次のレッスン">›</button></div>`;
+    const li = BEG_LESSONS.findIndex(l => l.id === BUI.l);
+    if (li >= 0) {
+      const l = BEG_LESSONS[li], op = lessonOpen(li), c = !!prog.lessons[l.id];
+      h += `<div class="panel qdetail"><div class="qdh"><b>${l.id}　${esc(l.title)}</b><button type="button" class="btn sm" data-beg="lclose">閉じる</button></div>
+      <p>${esc(l.learn)}（約${l.mins}分）</p>${op ? '' : '<div class="note">前のレッスンを完了すると進めます。</div>'}
+      <div class="bar"><button class="btn ${c ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : 'はじめる'}</button></div></div>`;
+    }
     h += `<h3>用語集</h3><details class="panel"><summary>用語をひらく（配置（召喚）・SC・攻撃値など）</summary>${Object.entries(BEG_GLOSS).map(([k, v]) => `<p><b>${esc(k)}</b>：${esc(v)}</p>`).join('')}</details>`;
     h += `<h3>設定</h3><div class="panel"><label>案内の量：<select data-begsel="verbosity">${[['full', 'しっかり'], ['mid', 'ほどほど（初期）'], ['min', '最小（危険予告のみ）'], ['off', 'オフ']].map(([v, t]) => `<option value="${v}" ${prog.verbosity === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="note">一度見たヒントは自動では出しません。「しっかり」では状況が繰り返すたびに表示します。</div>
@@ -103,6 +120,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const el = e.target.closest('[data-beg]'); if (!el) return; const a = el.dataset.beg, id = el.dataset.id;
     switch (a) {
       case 'lesson': return startLesson(id);
+      case 'lopen': case 'lclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.l = (a === 'lopen' && BUI.l !== id) ? id : null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'qopen': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = BUI.q === id ? null : id; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'qclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'stage': return startStage(id);
@@ -138,6 +156,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   async function startLesson(id) {
     if (deckLocked()) return UI.toast('対戦中です。決着がつくまで始められません');
     const L = BEG_LESSONS.find(l => l.id === id); if (!L) return;
+    { const li = BEG_LESSONS.indexOf(L); if (!lessonOpen(li)) return UI.toast('前のレッスンを完了すると進めます'); }
     begin('lesson', id); BEG.hints = false; BEG.seat = 0; ONL = mkONL(0); AI.sides = new Set(); BEGC.Coach.start(L);
     BEGC.applySetup(L.setup, ['p_oudo', 'p_gob']); G.players[1].name = '相手'; screen = 'battle'; show();
     await startTurn(0); await BEGC.lessonBoard(L.setup); UI.busy = false; UI.render(); runLoop(); paintCoach();

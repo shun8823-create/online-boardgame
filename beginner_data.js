@@ -91,10 +91,10 @@ const BEG_LESSONS = [
       { say: 'SCが1残っていても、移動できるのは1ターンに1回です（2回行動できるキャラは別）。SCが多いほど、ターンをまたいで動き続けやすくなります。', next: true },
     ] },
   { id: 'L4', title: '戦う', learn: '攻撃値・防御値・勝ち負け', mins: 3,
-    setup: { units: [[0, 'rookieAdv', 3, 4], [1, 'rookieMage', 3, 3]], hand: [], phase: 'action' },
+    setup: { units: [[0, 'rookieAdv', 3, 4], [1, 'normalGob', 3, 3]], hand: [], phase: 'action' },
     steps: [
-      { say: '相手のキャラがいるマスへ動くと戦闘になります。攻撃値＝LP＋OP、防御値＝LP＋DP。駆け出し冒険者の攻撃値は3000、相手の駆け出し魔法使いの防御値は2000。攻撃値が防御値以上なら勝ちです。', next: true },
-      { say: '駆け出し魔法使いのいるマスへ動いて、攻撃しましょう。', hl: { cells: [[3, 3]] }, allow: ev => (ev.t === 'move' && ev.x === 3 && ev.y === 3) ? true : '光っているマスへ動かしましょう', done: () => { const e = U().find(u => u.cid === 'rookieMage' && u.owner === 1); return !e || e.dead; }, sol: { t: 'move', cid: 'rookieAdv', x: 3, y: 3 } },
+      { say: '相手のキャラがいるマスへ動くと戦闘になります。攻撃値＝LP＋OP、防御値＝LP＋DP。駆け出し冒険者の攻撃値は3000、相手のノーマルゴブリンの防御値は1500。攻撃値が防御値以上なら勝ちです。', next: true },
+      { say: 'ノーマルゴブリンのいるマスへ動いて、攻撃しましょう。', hl: { cells: [[3, 3]] }, allow: ev => (ev.t === 'move' && ev.x === 3 && ev.y === 3) ? true : '光っているマスへ動かしましょう', done: () => { const e = U().find(u => u.cid === 'normalGob' && u.owner === 1); return !e || e.dead; }, sol: { t: 'move', cid: 'rookieAdv', x: 3, y: 3 } },
       { say: '勝ちました！ 同じ値でも攻撃側の勝ちです。強い相手に負けても、攻撃値−DPのダメージは与えられます（次のレッスン）。', next: true },
     ] },
   { id: 'L5', title: '削って仕留める', learn: 'ダメージは同じターンに仕留める', mins: 3,

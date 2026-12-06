@@ -3,7 +3,7 @@
    ・#app が描き換えられるたびに（どの描画経路でも）自動で付け直す。対戦画面には出さない。 */
 (function () {
   const HERO = {
-    beg: { k: 'TUTORIAL', t: '入門', s: 'レッスンで基本のルールを学び、最初の一歩を踏み出そう', a: ['rookieAdv', 'paladin', 'vetMage'] },
+    beg: { k: 'TUTORIAL', t: '入門', s: 'レッスンで基本のルールを学び、最初の一歩を踏み出そう', a: ['rookieAdv', 'signpost', 'vetAdv'] },
     cards: { k: 'CARD LIBRARY', t: 'カード一覧', s: 'すべてのカードの能力とイラストを確認できます', a: ['angelHigh', 'redDragon', 'kraken'] },
     builder: { k: 'DECK BUILDING', t: 'デッキ構築', s: '30枚のデッキを組んで、自分だけの戦術をつくろう', a: ['knightCaptain', 'heroSword', 'iceWitch'] },
     prep: { k: 'BATTLE', t: '対戦', s: '', a: ['hero', 'redDragon', 'angelHigh'] }
@@ -31,7 +31,7 @@
   }
   const app = document.getElementById('app');
   if (app) new MutationObserver(paint).observe(app, { childList: true });
-  paint();
+  paint(); window.__heroPaint = paint;   // 再描画の直後に同期で呼び、スクロール復元より前にバナーを入れる（あとから入ると画面が押し下げられる）
 })();
 
 /* クエスト・カルーセルの前へ／次へ（表示枚数分ずつ送る）と端のボタン無効化 */
@@ -50,4 +50,29 @@
   document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qcar-track')) sync(e.target.closest('[data-car-root]')); }, true);
   new MutationObserver(() => document.querySelectorAll('[data-car-root]').forEach(sync)).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', () => document.querySelectorAll('[data-car-root]').forEach(sync));
+})();
+
+/* #app を再描画しても、スクロール位置（ページ・内側のスクロール枠）が動かないようにする。
+   同じ画面の再描画のときだけ復元し、画面切替（nav）は従来どおり。ボタン押下で画面が飛ぶのを全画面で防ぐ。 */
+(function () {
+  const app = document.getElementById('app'); if (!app) return;
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  let lastScreen = null;
+  const key = (e, i) => (e.id || '') + '|' + e.className + '|' + i;
+  Object.defineProperty(app, 'innerHTML', {
+    get() { return desc.get.call(this); },
+    set(v) {
+      const same = typeof screen !== 'undefined' && lastScreen === screen;
+      if (typeof screen !== 'undefined') lastScreen = screen;
+      if (!same) { desc.set.call(this, v); return; }
+      const y = window.scrollY, h = this.offsetHeight, saved = [];
+      this.querySelectorAll('*').forEach((e, i) => { if (e.scrollTop || e.scrollLeft) saved.push([key(e, i), e.scrollTop, e.scrollLeft]); });
+      this.style.minHeight = h + 'px';   // 一瞬ページが縮んでスクロールが詰められるのを防ぐ
+      desc.set.call(this, v);
+      if (window.__heroPaint) window.__heroPaint();
+      if (saved.length) { const m = new Map(saved.map(s => [s[0], s])); this.querySelectorAll('*').forEach((e, i) => { const s = m.get(key(e, i)); if (s) { e.style.scrollBehavior = 'auto'; e.scrollTop = s[1]; e.scrollLeft = s[2]; e.style.scrollBehavior = ''; } }); }
+      window.scrollTo({ top: y, left: window.scrollX, behavior: 'instant' });
+      this.style.minHeight = '';
+    }
+  });
 })();
