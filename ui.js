@@ -443,7 +443,7 @@ function renderBattle() {
     selp = `<div class="panel selinfo">${cardHTML(cid, { cls: 'full' })}<div class="bar"><button class="btn main" data-act="play" ${G.phase === 'main' && !UI.busy && mineTurn ? '' : 'disabled'}>使用 / 配置</button>${sellOf(cid) != null ? `<button class="btn" data-act="sell" ${G.phase === 'main' && !UI.busy && mineTurn && !p.sellUsed && !(G.opt && G.opt.noShop) ? '' : 'disabled'}>売る（+${sellOf(cid)}）${p.sellUsed ? '※今ターン売却済み' : ''}</button>` : ''}<span class="note">${!mineTurn ? '相手のターンです' : G.phase === 'main' ? '' : 'メインステップのみ使用可'}</span></div></div>`;
   } else if (UI.sel && G.units[UI.sel] && !UI.pk) { const su = G.units[UI.sel], sc = CARDS[su.cid]; selp = MOB() ? `<div class="panel strip"><b class="serif">${esc(sc.name.replace(/（.*）/, ''))}</b><span class="badge">${coord(su.x, su.y)}</span><span class="st-LP">LP${su.lp}</span><span class="st-OP">OP${OP(su)}</span><span class="st-DP">DP${DP(su)}</span><span class="st-SC">SC${su.sc}</span><span class="st-SpC">SpC${su.spc}</span>${statusList(su).map(k => STATUS_ICON[k]).join('')}${su.acted ? '<span class="note">行動済</span>' : ''}<button class="btn sm" data-act="udetail" data-uid="${su.uid}">詳細</button></div>` : `<div class="panel selinfo">${unitDetail(su)}</div>`; }
   if (UI.sel && G.units[UI.sel] && !UI.pk && !UI.selHand) { const su = G.units[UI.sel]; if (su.owner === VW()) selp += unitActions(su, G.phase === 'main' && !UI.busy && mineTurn); }
-  $('#app').innerHTML = `<div class="turnbar"><span class="badge serif">ターン${G.turn}　${ap.name}（${ap.count}ターン目）${ONL ? (mineTurn ? '【あなたの番】' : (ONL.ai ? '【AIの番】' : '【相手の番】')) : ''}</span>${ONL ? `<span class="badge">あなたは${p.name}</span>` : ''}<span class="badge phasebadge">${phaseName}</span>
+  $('#app').innerHTML = `<div class="turnbar"><span class="badge serif">ターン${G.turn}　${ap.name}（${ap.count}ターン目）${ONL ? (mineTurn ? '【あなたの番】' : (ONL.ai ? '【AIの番】' : '【相手の番】')) : ''}</span><span class="badge phasebadge">${phaseName}</span>
   <button class="btn main" data-act="toAction" ${G.phase === 'main' && mineTurn ? '' : 'disabled'}>アクションステップへ</button><button class="btn endturn" data-act="endTurn" ${(G.phase === 'main' || G.phase === 'action') && mineTurn ? '' : 'disabled'}>ターン終了</button>
   ${pcv ? '' : `<button class="btn ${UI.hideHand ? 'on' : ''}" data-act="togHand">${UI.hideHand ? '🃏手札を表示' : '🃏手札を隠す'}</button>`}<button class="btn" data-act="grave" data-i="0">先行墓地(${G.players[0].grave.length})</button><button class="btn" data-act="grave" data-i="1">後攻墓地(${G.players[1].grave.length})</button><button class="btn danger" data-act="giveup" ${mineTurn ? '' : 'disabled'}>投了</button></div>${UI.wait ? `<div id="waitfloat">⏳ ${esc(UI.wait)}</div>` : ''}
   <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b>${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div><div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のR2カード</button></div>
@@ -1081,7 +1081,9 @@ async function startOnline() {
    既存の関数を「包む」形で、初心者モードの時（BEG.on）だけ動く。オンライン・同じ端末対戦では何も起きない。 */
 const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true, ended: false, ret: false, meDeck: null, aiDeck: null, bubble: null, open: true, collapsed: false };
 (function () {
-  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null };
+  let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null, l: null };
+  const LART = { L1: 'signpost', L2: 'rookieAdv', L3: 'vetAdv', L4: 'normalGob', L5: 'rookieMage', L6: 'fireball', L7: 'avatar', L8: 'swordFine', L9: 'shopTicket', L10: 'tkFrenzy' };   // レッスンのイラスト（既存のカード絵）
+  const lessonOpen = i => i === 0 || !!prog.lessons[BEG_LESSONS[i].id] || !!prog.lessons[BEG_LESSONS[i - 1].id];
   const QART = { S1: 'rookieAdv', S2: 'normalGob', S3: 'staminaPotion', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
@@ -1136,10 +1138,25 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   function renderBeg() {
     const lock = deckLocked();
     const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
-    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。<br>旧「入門対戦」は<b>「④ 対戦 → ソロプレイ → クエスト」</b>に移動しました（デッキの特徴と戦い方も同じ場所です）。</span></div>`;
+    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。</span></div>`;
     if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスンは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
     if (BEG.on && BEG.kind === 'lesson') h += `<div class="panel" style="border-color:#c9a45a"><b>レッスンの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
-    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
+    h += `<h3>レッスン <span class="badge qcount">${doneL} / ${BEG_LESSONS.length} 完了</span></h3>`;
+    h += `<div class="qcar" data-car-root><button type="button" class="qnav prev" data-car="-1" aria-label="前のレッスン" disabled>‹</button><div class="qcar-track">`;
+    BEG_LESSONS.forEach((l, i) => {
+      const op = lessonOpen(i), c = !!prog.lessons[l.id], art = LART[l.id];
+      h += `<button type="button" class="qcard${op ? '' : ' locked'}${c ? ' clear' : ''}${BUI.l === l.id ? ' sel' : ''}" data-beg="lopen" data-id="${l.id}" aria-pressed="${BUI.l === l.id}">
+        <span class="qart${art ? ' ai-' + art : ' noart'}">${art ? '' : '<i>✦</i>'}</span>
+        <span class="qcap"><span class="qid">${l.id}</span><span class="qtitle">${esc(l.title)}</span><span class="qst">${c ? '✅ 完了' : op ? '挑戦できます' : '🔒 未開放'}</span></span></button>`;
+    });
+    h += `</div><button type="button" class="qnav next" data-car="1" aria-label="次のレッスン">›</button></div>`;
+    const li = BEG_LESSONS.findIndex(l => l.id === BUI.l);
+    if (li >= 0) {
+      const l = BEG_LESSONS[li], op = lessonOpen(li), c = !!prog.lessons[l.id];
+      h += `<div class="panel qdetail"><div class="qdh"><b>${l.id}　${esc(l.title)}</b><button type="button" class="btn sm" data-beg="lclose">閉じる</button></div>
+      <p>${esc(l.learn)}（約${l.mins}分）</p>${op ? '' : '<div class="note">前のレッスンを完了すると進めます。</div>'}
+      <div class="bar"><button class="btn ${c ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : 'はじめる'}</button></div></div>`;
+    }
     h += `<h3>用語集</h3><details class="panel"><summary>用語をひらく（配置（召喚）・SC・攻撃値など）</summary>${Object.entries(BEG_GLOSS).map(([k, v]) => `<p><b>${esc(k)}</b>：${esc(v)}</p>`).join('')}</details>`;
     h += `<h3>設定</h3><div class="panel"><label>案内の量：<select data-begsel="verbosity">${[['full', 'しっかり'], ['mid', 'ほどほど（初期）'], ['min', '最小（危険予告のみ）'], ['off', 'オフ']].map(([v, t]) => `<option value="${v}" ${prog.verbosity === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="note">一度見たヒントは自動では出しません。「しっかり」では状況が繰り返すたびに表示します。</div>
@@ -1181,6 +1198,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const el = e.target.closest('[data-beg]'); if (!el) return; const a = el.dataset.beg, id = el.dataset.id;
     switch (a) {
       case 'lesson': return startLesson(id);
+      case 'lopen': case 'lclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.l = (a === 'lopen' && BUI.l !== id) ? id : null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'qopen': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = BUI.q === id ? null : id; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'qclose': { const tr = document.querySelector('.qcar-track'), x = tr ? tr.scrollLeft : 0; BUI.q = null; refresh(); const t2 = document.querySelector('.qcar-track'); if (t2) { t2.style.scrollBehavior = 'auto'; t2.scrollLeft = x; t2.style.scrollBehavior = ''; } return; }
       case 'stage': return startStage(id);
@@ -1216,6 +1234,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   async function startLesson(id) {
     if (deckLocked()) return UI.toast('対戦中です。決着がつくまで始められません');
     const L = BEG_LESSONS.find(l => l.id === id); if (!L) return;
+    { const li = BEG_LESSONS.indexOf(L); if (!lessonOpen(li)) return UI.toast('前のレッスンを完了すると進めます'); }
     begin('lesson', id); BEG.hints = false; BEG.seat = 0; ONL = mkONL(0); AI.sides = new Set(); BEGC.Coach.start(L);
     BEGC.applySetup(L.setup, ['p_oudo', 'p_gob']); G.players[1].name = '相手'; screen = 'battle'; show();
     await startTurn(0); await BEGC.lessonBoard(L.setup); UI.busy = false; UI.render(); runLoop(); paintCoach();
@@ -1958,7 +1977,7 @@ function blForceExit() {
    ・#app が描き換えられるたびに（どの描画経路でも）自動で付け直す。対戦画面には出さない。 */
 (function () {
   const HERO = {
-    beg: { k: 'TUTORIAL', t: '入門', s: 'レッスンで基本のルールを学び、最初の一歩を踏み出そう', a: ['rookieAdv', 'paladin', 'vetMage'] },
+    beg: { k: 'TUTORIAL', t: '入門', s: 'レッスンで基本のルールを学び、最初の一歩を踏み出そう', a: ['rookieAdv', 'signpost', 'vetAdv'] },
     cards: { k: 'CARD LIBRARY', t: 'カード一覧', s: 'すべてのカードの能力とイラストを確認できます', a: ['angelHigh', 'redDragon', 'kraken'] },
     builder: { k: 'DECK BUILDING', t: 'デッキ構築', s: '30枚のデッキを組んで、自分だけの戦術をつくろう', a: ['knightCaptain', 'heroSword', 'iceWitch'] },
     prep: { k: 'BATTLE', t: '対戦', s: '', a: ['hero', 'redDragon', 'angelHigh'] }
@@ -1986,7 +2005,7 @@ function blForceExit() {
   }
   const app = document.getElementById('app');
   if (app) new MutationObserver(paint).observe(app, { childList: true });
-  paint();
+  paint(); window.__heroPaint = paint;   // 再描画の直後に同期で呼び、スクロール復元より前にバナーを入れる（あとから入ると画面が押し下げられる）
 })();
 
 /* クエスト・カルーセルの前へ／次へ（表示枚数分ずつ送る）と端のボタン無効化 */
@@ -2005,6 +2024,31 @@ function blForceExit() {
   document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('qcar-track')) sync(e.target.closest('[data-car-root]')); }, true);
   new MutationObserver(() => document.querySelectorAll('[data-car-root]').forEach(sync)).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', () => document.querySelectorAll('[data-car-root]').forEach(sync));
+})();
+
+/* #app を再描画しても、スクロール位置（ページ・内側のスクロール枠）が動かないようにする。
+   同じ画面の再描画のときだけ復元し、画面切替（nav）は従来どおり。ボタン押下で画面が飛ぶのを全画面で防ぐ。 */
+(function () {
+  const app = document.getElementById('app'); if (!app) return;
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  let lastScreen = null;
+  const key = (e, i) => (e.id || '') + '|' + e.className + '|' + i;
+  Object.defineProperty(app, 'innerHTML', {
+    get() { return desc.get.call(this); },
+    set(v) {
+      const same = typeof screen !== 'undefined' && lastScreen === screen;
+      if (typeof screen !== 'undefined') lastScreen = screen;
+      if (!same) { desc.set.call(this, v); return; }
+      const y = window.scrollY, h = this.offsetHeight, saved = [];
+      this.querySelectorAll('*').forEach((e, i) => { if (e.scrollTop || e.scrollLeft) saved.push([key(e, i), e.scrollTop, e.scrollLeft]); });
+      this.style.minHeight = h + 'px';   // 一瞬ページが縮んでスクロールが詰められるのを防ぐ
+      desc.set.call(this, v);
+      if (window.__heroPaint) window.__heroPaint();
+      if (saved.length) { const m = new Map(saved.map(s => [s[0], s])); this.querySelectorAll('*').forEach((e, i) => { const s = m.get(key(e, i)); if (s) { e.style.scrollBehavior = 'auto'; e.scrollTop = s[1]; e.scrollLeft = s[2]; e.style.scrollBehavior = ''; } }); }
+      window.scrollTo({ top: y, left: window.scrollX, behavior: 'instant' });
+      this.style.minHeight = '';
+    }
+  });
 })();
 /* ---------- イベント ---------- */
 let lpTimer = null, lpFired = false;
