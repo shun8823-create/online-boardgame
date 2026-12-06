@@ -49,14 +49,14 @@ function lbBase() {
   const S = LBN.state;
   if (S === 'off') return `<p class="note">いまオンラインの人数と名前が見られます（ログイン不要）。「ロビーに入る」を押すまで、通信はしません。入ると、あなたの<b>名前</b>と<b>接続中であること</b>だけが、ロビーにいる人に見えます。</p><div class="bar"><button class="btn main" data-lb="enter">ロビーに入る</button></div>`;
   if (S === 'connecting') return `<p class="note">ロビーに接続しています…</p>`;
-  if (S === 'error') return `<div class="err">✖ ${esc(LBN.err)}</div><p class="note">ゲームや、下の「オンライン対戦」（部屋番号）には影響しません。</p><div class="bar"><button class="btn main" data-lb="enter">もう一度つなぐ</button><button class="btn" data-lb="leave">やめる</button></div>`;
+  if (S === 'error') return `<div class="err">✖ ${esc(LBN.err)}</div><p class="note">ゲームや、「ルームマッチ」（部屋番号）には影響しません。</p><div class="bar"><button class="btn main" data-lb="enter">もう一度つなぐ</button><button class="btn" data-lb="leave">やめる</button></div>`;
   const me = LBN.me && LBN.me.id, ps = LBN.peers.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, 'ja')));
   const shown = ps.slice(0, LBC.maxShow), more = ps.length - shown.length;
   return `<div><b>いまオンライン：<span class="serif" style="font-size:18px">${ps.length}</span>人</b></div>
   <div class="lbpeers">${shown.map(p => `<span class="lbchip${p.id === me ? ' me' : ''}">${esc(p.name)}${p.id === me ? '（あなた）' : ''}</span>`).join('')}${more > 0 ? `<span class="note">ほか${more}人</span>` : ''}</div>
   <div class="bar"><button class="btn" data-lb="leave">ロビーから出る</button></div>`;
 }
-function lobbyNetHTML() { return `<h3 style="margin-top:22px">共通ロビー　<span class="badge serif">β</span></h3><div class="panel" id="lbnet" style="max-width:640px">${lbInner()}</div>`; }
+function lobbyNetHTML() { return `<h3 style="margin-top:22px">ランダムマッチ　<span class="badge serif">β</span></h3><div class="panel" id="lbnet" style="max-width:640px">${lbInner()}</div>`; }
 function lbPaint() { const el = document.getElementById('lbnet'); if (el) el.innerHTML = lbInner(); }
 
 /* --- 接続 --- */

@@ -95,7 +95,7 @@ UI.peek = function (who, cid, pos) {
 const avMv = i => { const a = own(i).find(isAv); return a ? `移動${avLeft(a)}/${avMax(a)}` : ''; };
 function renderBattle() {
   const pcv = PCV(), hh = !pcv && UI.hideHand; // パソコンでは盤上の選択中、手札を一時的に隠して盤を広く見せる
-  if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦準備」から対戦を開始してください。</p>'; return; }
+  if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦」メニューから対戦を開始してください。</p>'; return; }
   const ap = cur(), p = G.players[VW()], flip = VW() === 1, hl = hlMap(), mineTurn = !ONL || G.active === ONL.me;
   let cells = '';
   const zOn = k => { try { return Store.get('bgZone_' + k) !== '0'; } catch (e) { return UI['zoneOff_' + k] !== true; } }; // 表示のオン／オフ（初期はオン）

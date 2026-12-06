@@ -19,17 +19,16 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   /* ===== 入門メニュー ===== */
   const stageOpen = i => i === 0 || !!(prog.stages[BEG_STAGES[i - 1].id] && prog.stages[BEG_STAGES[i - 1].id].clear);
   const decksOpen = () => prog.unlocked.filter(id => PRESETS.some(p => p.id === id));
-  function renderBeg() {
+  function questHTML() {
     const lock = deckLocked(), rs = BEGC.loadResume();
-    const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length, doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
+    const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length;
     const optD = (sel, ids) => ids.map(id => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(deckName(id))}</option>`).join('');
-    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了　／　入門対戦 ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。説明は設定でいつでも減らせます。</span></div>`;
-    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスン・入門対戦は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
-    if (BEG.on) h += `<div class="panel" style="border-color:#c9a45a"><b>${BEG.kind === 'lesson' ? 'レッスン' : '入門対戦'}の途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
+    let h = `<h3 style="margin-top:22px">クエスト</h3><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">クエスト ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。</span></div>`;
+    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、クエストは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
+    if (BEG.on && BEG.kind === 'stage') h += `<div class="panel" style="border-color:#c9a45a"><b>クエストの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
     if (rs && !BEG.on) h += rs.bad ? `<div class="panel"><b>中断した対戦</b>：${esc(rs.bad)}　<button class="btn sm" data-beg="dropResume">破棄する</button></div>`
       : `<div class="panel" style="border-color:#c9a45a"><b>▶ 中断した対戦があります</b>：${esc((BEG_STAGES.find(s => s.id === rs.meta.id) || {}).title || '')}（ターン${(() => { try { return JSON.parse(rs.snap).G.turn; } catch (e) { return '?'; } })()}・${fmtT(rs.ts)}保存）<br><button class="btn main" data-beg="resume" ${lock ? 'disabled' : ''}>続きから</button> <button class="btn sm" data-beg="dropResume">破棄する</button></div>`;
-    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
-    h += `<h3>入門対戦</h3><p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
+    h += `<p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
     BEG_STAGES.forEach((s, i) => {
       const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, ids = decksOpen(); const sel = BUI.sel[s.id] || {};
       const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
@@ -39,6 +38,16 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       <button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div>`;
     });
     h += `</div><h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
+    return h;
+  }
+  window.questHTML = questHTML;
+  function renderBeg() {
+    const lock = deckLocked();
+    const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
+    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。<br>旧「入門対戦」は<b>「④ 対戦 → ソロプレイ → クエスト」</b>に移動しました（デッキの特徴と戦い方も同じ場所です）。</span></div>`;
+    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスンは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
+    if (BEG.on && BEG.kind === 'lesson') h += `<div class="panel" style="border-color:#c9a45a"><b>レッスンの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
+    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
     h += `<h3>用語集</h3><details class="panel"><summary>用語をひらく（配置（召喚）・SC・攻撃値など）</summary>${Object.entries(BEG_GLOSS).map(([k, v]) => `<p><b>${esc(k)}</b>：${esc(v)}</p>`).join('')}</details>`;
     h += `<h3>設定</h3><div class="panel"><label>案内の量：<select data-begsel="verbosity">${[['full', 'しっかり'], ['mid', 'ほどほど（初期）'], ['min', '最小（危険予告のみ）'], ['off', 'オフ']].map(([v, t]) => `<option value="${v}" ${prog.verbosity === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="note">一度見たヒントは自動では出しません。「しっかり」では状況が繰り返すたびに表示します。</div>
@@ -62,7 +71,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     ${R.step === 2 ? `<div class="err"><b>この操作で、今のデッキ・進行状況・設定が上書きされます。</b>（直前の内容は自動で退避され、復元後に「取り消す」で戻せます）</div><button class="btn danger" data-beg="doOverwrite">本当に上書きして復元</button> <button class="btn" data-beg="cancelRestore">やめる</button>`
       : `<button class="btn danger" data-beg="askOverwrite">上書きして復元…</button> <button class="btn" data-beg="doMerge">統合して復元（バックアップにあるものを追加）</button> <button class="btn" data-beg="cancelRestore">キャンセル</button>`}</div>`;
   }
-  const refresh = () => { if (screen === 'beg') { const y = window.scrollY; renderBeg(); window.scrollTo(0, y); } };
+  const begHome = () => { if (BEG.kind === 'stage') { PMENU.sec = 'solo'; screen = 'prep'; } else screen = 'beg'; };   // クエストは④対戦→ソロプレイ、レッスンは①入門へ戻る
+  const refresh = () => { if (screen === 'beg') { const y = window.scrollY; renderBeg(); window.scrollTo(0, y); } else if (screen === 'prep') { const y = window.scrollY; renderPrep(); window.scrollTo(0, y); } };
   const readAny = text => { const res = BEGC.parseBackup(text); if (!res.ok) { BUI.restore = null; BUI.msg = '✖ ' + res.err; } else { BUI.restore = { res, step: 1 }; BUI.msg = ''; } refresh(); };
   function afterRestore(r) {
     if (!r.ok) { BUI.msg = '✖ ' + (r.err || '保存に失敗しました'); BUI.restore = null; return refresh(); }
@@ -138,12 +148,12 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (BEG.kind !== 'stage' || !G) return;
     if (!stable()) return UI.toast('AIの手番・処理中は中断できません。自分の手番になってからお試しください');
     if (!BEGC.saveResume(metaNow())) return UI.toast('⚠ 保存できませんでした（容量不足など）。中断せずに続けてください');
-    leaveSession(false, true); UI.toast('中断しました。入門メニューの「続きから」で再開できます');
+    leaveSession(false, true); UI.toast('中断しました。クエストの「続きから」で再開できます');
   }
   function leaveSession(toMenu, keepResume) {
     const o = ONL; if (o) { o.stop = true; } ONL = null; AI.sides = new Set(); G = null; RNG = Math.random; BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); UI.pk = null; UI.sel = null; UI.busy = false;
     const go = document.getElementById('gameover'); if (go) go.remove(); UI.overShown = false; UI.aimEnd && UI.aimEnd();
-    if (toMenu !== false || keepResume) { screen = 'beg'; show(); } paintCoach();
+    if (toMenu !== false || keepResume) { begHome(); show(); } paintCoach();
   }
 
   /* ===== 既存関数の「包み」（BEG.on の時だけ働く） ===== */
@@ -182,7 +192,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     return r;
   });
   const _leave = leaveOnline;
-  leaveOnline = function () { const was = BEG.on, ret = BEG.ret; const r = _leave.apply(this, arguments); if (was) { BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); RNG = Math.random; if (ret) setTimeout(() => { screen = 'beg'; show(); }, 0); paintCoach(); } return r; };
+  leaveOnline = function () { const was = BEG.on, ret = BEG.ret; const r = _leave.apply(this, arguments); if (was) { BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); RNG = Math.random; if (ret) setTimeout(() => { begHome(); show(); }, 0); paintCoach(); } return r; };
 
   function onStageEnd(w) {
     BEGC.clearResume(); const won = w === BEG.seat, st = BEG_STAGES.find(s => s.id === BEG.id); let msg = '';
@@ -193,7 +203,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       saveP();
     }
     const box = document.querySelector('#gameover .gobox'); if (!box) return;
-    const gb = box.querySelector('#goback'); if (gb) { gb.textContent = '入門メニューへ戻る'; BEG.ret = true; }
+    const gb = box.querySelector('#goback'); if (gb) { gb.textContent = BEG.kind === 'stage' ? 'クエストへ戻る' : '入門メニューへ戻る'; BEG.ret = true; }
     if (!msg) return; // 振り返りの表示は行わない（メッセージがある時だけ追加）
     const ex = document.createElement('div'); ex.innerHTML = `<div class="gosub">${esc(msg)}</div>`;
     box.insertBefore(ex, gb || null);
@@ -214,7 +224,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       if (C.done) body = `<div class="coachsay"><b>${esc(GUIDE.tone.done)}</b>「${esc(L.title)}」が完了しました。</div><div class="coachbtn"><button class="btn main" data-beg="nextLesson">${BEG_LESSONS.findIndex(l => l.id === L.id) < BEG_LESSONS.length - 1 ? '次のレッスンへ' : '入門メニューへ'}</button><button class="btn" data-beg="quitLesson">入門メニューへ</button></div>`;
       else body = `<div class="coachsay">${esc(s ? s.say : '')}</div><div class="coachbtn">${s && s.next ? '<button class="btn main" data-beg="next">次へ</button>' : ''}${un}<button class="btn sm" data-beg="skipLesson">スキップ</button><button class="btn sm" data-beg="quitLesson">やめる</button></div><div class="note">${esc(L.id)} ${esc(L.title)}　${C.i + 1}/${L.steps.length}</div>`;
     } else {
-      body = `<div class="coachsay">${BEG.bubble ? esc(BEG.bubble) : esc(GUIDE.tone.start)}</div><div class="coachbtn">${un}<button class="btn sm" data-beg="suspend" title="今の対戦を保存して入門メニューへ">💾 中断</button></div>`;
+      body = `<div class="coachsay">${BEG.bubble ? esc(BEG.bubble) : esc(GUIDE.tone.start)}</div><div class="coachbtn">${un}<button class="btn sm" data-beg="suspend" title="今の対戦を保存してクエストへ">💾 中断</button></div>`;
     }
     c.innerHTML = `<div class="coachhead"><span class="coachico">${GUIDE.icon}</span><b>${esc(GUIDE.name)}</b><button class="btn sm" data-beg="toggleCoach">${BEG.collapsed ? '▲' : '▼'}</button></div>${BEG.collapsed ? '' : body}`;
     applyHl(); syncCoachH();

@@ -159,20 +159,42 @@ function saveDeckAs(asNew) {
   const d = { id: 'u' + Date.now(), name, list: { ...B.list } }; userDecks.push(d); B.id = d.id; saveDecks(); UI.toast('「' + name + '」を保存しました'); renderBuilder();
 }
 
-/* ---------- 画面3: 対戦準備 ---------- */
+/* ---------- 画面3: 対戦（ソロプレイ／マルチプレイ） ----------
+   画面名 'prep' は内部名のまま（既存の呼び出しを壊さないため）。メニュー：ソロプレイ ／ マルチプレイ（同じ端末で対戦・オンライン対戦＝ランダムマッチ／ルームマッチ） */
+const PMENU = { sec: 'solo', ol: 'room' };
+const pmenuForced = () => {   // 部屋に入っている間・探している間は、その画面から動かせない
+  if (typeof LOB !== 'undefined' && LOB) return LOB.matched ? 'random' : 'room';
+  if (typeof QM !== 'undefined' && QM.st !== 'idle') return 'random';
+  return null;
+};
+function pmenuSet(k, v) {
+  const f = pmenuForced();
+  if (f && !(k === 'sec' && v === 'multi') && !(k === 'ol' && v === f)) { UI.toast('部屋に入っている間・相手を探している間は、切り替えられません。先に「部屋を出る」または「キャンセル」を押してください'); return; }
+  if (k === 'sec') PMENU.sec = v === 'multi' ? 'multi' : 'solo'; else if (k === 'ol') PMENU.ol = (v === 'random' && typeof lobbyNetHTML === 'function') ? 'random' : 'room';
+  renderPrep();
+}
 function renderPrep() {
   const opt = cur => allDecks().map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
   const info = id => { const d = allDecks().find(d => d.id === id); const v = validateDeck(d.list); return `<div class="note">${deckSize(d.list)}枚　R1:${v.r[0]} R2:${v.r[1]} R3:${v.r[2]}</div>${v.err.map(e => `<div class="err">✖ ${esc(e)}</div>`).join('')}${v.warn.map(e => `<div class="warn">⚠ ${esc(e)}</div>`).join('')}`; };
   const okA = !validateDeck(allDecks().find(d => d.id === PREP.a).list).err.length, okB = !validateDeck(allDecks().find(d => d.id === PREP.b).list).err.length;
   const okM = !validateDeck(allDecks().find(d => d.id === PREP.me).list).err.length, okI = !validateDeck(allDecks().find(d => d.id === PREP.ai).list).err.length;
-  const aiHTML = `<h3>AIと対戦（1人用）</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>あなたのデッキ</h3><select data-sel="prep.me">${opt(PREP.me)}</select>${info(PREP.me)}<div class="note" style="margin-top:6px">手番：<select data-sel="prep.seat"><option value="0" ${PREP.seat === 0 ? 'selected' : ''}>先行</option><option value="1" ${PREP.seat === 1 ? 'selected' : ''}>後攻</option></select></div></div>
+  const aiHTML = `<h3>CPUと対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>あなたのデッキ</h3><select data-sel="prep.me">${opt(PREP.me)}</select>${info(PREP.me)}<div class="note" style="margin-top:6px">手番：<select data-sel="prep.seat"><option value="0" ${PREP.seat === 0 ? 'selected' : ''}>先行</option><option value="1" ${PREP.seat === 1 ? 'selected' : ''}>後攻</option></select></div></div>
   <div class="panel" style="min-width:300px"><h3>AIのデッキ</h3><select data-sel="prep.ai">${opt(PREP.ai)}</select>${info(PREP.ai)}</div></div>
-  <button class="btn main" data-act="startAI" ${okM && okI && !deckLocked() ? '' : 'disabled'}>AIと対戦開始</button>${okM && okI ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<p class="note">AIは盤面・手札を見て、キャラの配置・スペル／アイテムの使用・購入・移動・攻撃を自動で行う簡易的なものです（アビリティの起動や非公開の駆け引きは行いません）。</p><hr>`;
-  const lockHTML = deckLocked() ? `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、他の対戦（AI・同じ端末・オンライン）は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面に戻る</button></div>` : '';
-  $('#app').innerHTML = `<h2>対戦準備</h2>${lockHTML}${aiHTML}<h3>同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a)}</select>${info(PREP.a)}</div>
+  <button class="btn main" data-act="startAI" ${okM && okI && !deckLocked() ? '' : 'disabled'}>CPUと対戦開始</button>${okM && okI ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<p class="note">AIは盤面・手札を見て、キャラの配置・スペル／アイテムの使用・購入・移動・攻撃を自動で行う簡易的なものです（アビリティの起動や非公開の駆け引きは行いません）。</p><hr>`;
+  const lockHTML = deckLocked() ? `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、他の対戦（ソロプレイ・同じ端末・オンライン）は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面に戻る</button></div>` : '';
+  const fz = pmenuForced(); if (fz) { PMENU.sec = 'multi'; PMENU.ol = fz; }
+  const hasRand = typeof lobbyNetHTML === 'function'; if (!hasRand && PMENU.ol === 'random') PMENU.ol = 'room';
+  const tb = (k, v, t, on) => `<button type="button" class="btn ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${t}</button>`;
+  const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi')}</div>`;
+  const olTabs = `<div class="bar pmenu">${hasRand ? tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random') : ''}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room')}</div>`;
+  const soloHTML = `${aiHTML.replace(/<hr>$/, '')}${typeof questHTML === 'function' ? questHTML() : ''}`;   // マルチプレイと同じ「見出し＋内容」を縦に並べる
+  const matchedRoom = typeof LOB !== 'undefined' && LOB && LOB.matched;
+  const olBody = PMENU.ol === 'random' ? `${lobbyNetHTML()}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
+  const multiHTML = `<h3>同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a)}</select>${info(PREP.a)}</div>
   <div class="panel" style="min-width:300px"><h3>後攻</h3><select data-sel="prep.b">${opt(PREP.b)}</select>${info(PREP.b)}</div></div>
-  <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」を使ってください。</p>
-  <button class="btn main" data-act="start" ${okA && okB && !deckLocked() ? '' : 'disabled'}>対戦開始</button>${okA && okB ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}${typeof lobbyNetHTML === 'function' ? lobbyNetHTML() : ''}${lobbyHTML()}`;
+  <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」（ランダムマッチ／ルームマッチ）を使ってください。</p>
+  <button class="btn main" data-act="start" ${okA && okB && !deckLocked() ? '' : 'disabled'}>対戦開始</button>${okA && okB ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<h3 style="margin-top:22px">オンライン対戦</h3>${olTabs}${olBody}`;
+  $('#app').innerHTML = `<h2>対戦</h2>${lockHTML}${topTabs}${PMENU.sec === 'solo' ? soloHTML : multiHTML}`;
 }
 
 /* ---------- 画面4: 対戦 ---------- */
@@ -388,7 +410,7 @@ UI.peek = function (who, cid, pos) {
 const avMv = i => { const a = own(i).find(isAv); return a ? `移動${avLeft(a)}/${avMax(a)}` : ''; };
 function renderBattle() {
   const pcv = PCV(), hh = !pcv && UI.hideHand; // パソコンでは盤上の選択中、手札を一時的に隠して盤を広く見せる
-  if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦準備」から対戦を開始してください。</p>'; return; }
+  if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦」メニューから対戦を開始してください。</p>'; return; }
   const ap = cur(), p = G.players[VW()], flip = VW() === 1, hl = hlMap(), mineTurn = !ONL || G.active === ONL.me;
   let cells = '';
   const zOn = k => { try { return Store.get('bgZone_' + k) !== '0'; } catch (e) { return UI['zoneOff_' + k] !== true; } }; // 表示のオン／オフ（初期はオン）
@@ -671,6 +693,7 @@ function onClick(e) {
     case 'joinRoom': joinRoom(($('#roomcode') || {}).value || ''); break;
     case 'leaveRoom': leaveLobby(); break;
     case 'lobReady': lobReady(); break;
+    case 'pmenu': pmenuSet(el.dataset.k, el.dataset.v); break;
   }
 }
 function confirmSell(i) {
@@ -924,12 +947,12 @@ async function lobReady() {
 }
 const pubInfo = ids => { const m = {}; for (const id of ids || []) if (CARDS[id] && CARDS[id].rank >= 2 && CARDS[id].kind !== 'char') m[id] = (m[id] || 0) + 1; return Object.entries(m).map(([id, n]) => `${esc(CARDS[id].name)}${n > 1 ? '×' + n : ''}（R${CARDS[id].rank}）`).join('、') || 'なし'; };
 function lobbyHTML() {
-  if (!LOB) return `<h3 style="margin-top:22px">オンライン対戦</h3><div class="panel"><p class="note">「部屋をつくる」で表示される6桁の番号を相手に伝え、相手が同じ番号を入力して入室します。入室後に各自がデッキを選び、双方が「対戦可能」を押すと始まります。先行・後攻はランダムです。<br>※ 相手と同じページ（同じURL）を開いてください。通信はブラウザ同士の直接接続（P2P）で、サーバーは要りません。</p><div class="bar"><button class="btn main" data-act="mkRoom">部屋をつくる</button><span class="note">または</span><input type="text" id="roomcode" inputmode="numeric" maxlength="6" placeholder="部屋番号（6桁）" style="width:150px"><button class="btn" data-act="joinRoom">入室</button></div>${LOBERR ? `<div class="err">${esc(LOBERR)}</div>` : ''}</div>`;
+  if (!LOB) return `<h3 style="margin-top:22px">ルームマッチ</h3><div class="panel"><p class="note">「部屋をつくる」で表示される6桁の番号を相手に伝え、相手が同じ番号を入力して入室します。入室後に各自がデッキを選び、双方が「対戦可能」を押すと始まります。先行・後攻はランダムです。<br>※ 相手と同じページ（同じURL）を開いてください。通信はブラウザ同士の直接接続（P2P）で、サーバーは要りません。</p><div class="bar"><button class="btn main" data-act="mkRoom">部屋をつくる</button><span class="note">または</span><input type="text" id="roomcode" inputmode="numeric" maxlength="6" placeholder="部屋番号（6桁）" style="width:150px"><button class="btn" data-act="joinRoom">入室</button></div>${LOBERR ? `<div class="err">${esc(LOBERR)}</div>` : ''}</div>`;
   const r = LOB.room || {}, role = LOB.role, opp = role === 'host' ? 'guest' : 'host';
   const d = allDecks().find(d => d.id === LOB.deckId) || allDecks()[0], v = validateDeck(d.list), ready = !!r[role + 'Ready'];
   const myIds = Object.keys(d.list).flatMap(k => Array(d.list[k]).fill(k));
   const starting = r.status === 'playing';
-  return `<h3 style="margin-top:22px">オンライン対戦　<span class="badge serif">${LOB.matched ? 'ロビー対戦' : '部屋番号 ' + esc(LOB.code)}</span></h3><div class="mrow">
+  return `<h3 style="margin-top:22px">${LOB.matched ? 'ランダムマッチ' : 'ルームマッチ'}　<span class="badge serif">${LOB.matched ? 'ロビー対戦' : '部屋番号 ' + esc(LOB.code)}</span></h3><div class="mrow">
   <div class="panel" style="min-width:300px"><b>あなた（${role === 'host' ? '部屋の主' : '入室者'}）</b><br><select data-sel="lob.deck" ${ready ? 'disabled' : ''}>${allDecks().map(x => `<option value="${x.id}" ${x.id === LOB.deckId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
   <div class="note">${deckSize(d.list)}枚　R1:${v.r[0]} R2:${v.r[1]} R3:${v.r[2]}</div>${v.err.map(e => `<div class="err">✖ ${esc(e)}</div>`).join('')}
   <div class="note">相手に公開される情報（キャラ以外のランク2以上）：${pubInfo(myIds)}</div>
@@ -1074,17 +1097,16 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   /* ===== 入門メニュー ===== */
   const stageOpen = i => i === 0 || !!(prog.stages[BEG_STAGES[i - 1].id] && prog.stages[BEG_STAGES[i - 1].id].clear);
   const decksOpen = () => prog.unlocked.filter(id => PRESETS.some(p => p.id === id));
-  function renderBeg() {
+  function questHTML() {
     const lock = deckLocked(), rs = BEGC.loadResume();
-    const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length, doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
+    const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length;
     const optD = (sel, ids) => ids.map(id => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(deckName(id))}</option>`).join('');
-    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了　／　入門対戦 ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。説明は設定でいつでも減らせます。</span></div>`;
-    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスン・入門対戦は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
-    if (BEG.on) h += `<div class="panel" style="border-color:#c9a45a"><b>${BEG.kind === 'lesson' ? 'レッスン' : '入門対戦'}の途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
+    let h = `<h3 style="margin-top:22px">クエスト</h3><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">クエスト ${cleared}/${BEG_STAGES.length} クリア。通常モードのルール・カード・AIの強さは同じです。</span></div>`;
+    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、クエストは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
+    if (BEG.on && BEG.kind === 'stage') h += `<div class="panel" style="border-color:#c9a45a"><b>クエストの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
     if (rs && !BEG.on) h += rs.bad ? `<div class="panel"><b>中断した対戦</b>：${esc(rs.bad)}　<button class="btn sm" data-beg="dropResume">破棄する</button></div>`
       : `<div class="panel" style="border-color:#c9a45a"><b>▶ 中断した対戦があります</b>：${esc((BEG_STAGES.find(s => s.id === rs.meta.id) || {}).title || '')}（ターン${(() => { try { return JSON.parse(rs.snap).G.turn; } catch (e) { return '?'; } })()}・${fmtT(rs.ts)}保存）<br><button class="btn main" data-beg="resume" ${lock ? 'disabled' : ''}>続きから</button> <button class="btn sm" data-beg="dropResume">破棄する</button></div>`;
-    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
-    h += `<h3>入門対戦</h3><p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
+    h += `<p class="note">AIと1人で対戦します。AIの強さは通常モードと同じです。危険な時は案内が知らせ、「↩ 戻す」で自分の手番の中なら1手ずつ戻せます。途中で中断して、続きから再開もできます。</p><div class="grid" style="gap:8px">`;
     BEG_STAGES.forEach((s, i) => {
       const op = stageOpen(i), c = prog.stages[s.id] && prog.stages[s.id].clear, ids = decksOpen(); const sel = BUI.sel[s.id] || {};
       const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
@@ -1094,6 +1116,16 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       <button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div>`;
     });
     h += `</div><h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
+    return h;
+  }
+  window.questHTML = questHTML;
+  function renderBeg() {
+    const lock = deckLocked();
+    const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
+    let h = `<h2>${GUIDE.icon} 入門モード</h2><div class="panel begintro"><b>${esc(GUIDE.name)}</b>：${esc(GUIDE.tone.start)}<br><span class="note">レッスン ${doneL}/${BEG_LESSONS.length} 完了。説明は設定でいつでも減らせます。<br>旧「入門対戦」は<b>「④ 対戦 → ソロプレイ → クエスト」</b>に移動しました（デッキの特徴と戦い方も同じ場所です）。</span></div>`;
+    if (lock && !BEG.on) h += `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、レッスンは始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面へ</button></div>`;
+    if (BEG.on && BEG.kind === 'lesson') h += `<div class="panel" style="border-color:#c9a45a"><b>レッスンの途中です。</b><button class="btn main" data-act="nav" data-s="battle">続ける</button></div>`;
+    h += `<h3>レッスン</h3><div class="grid" style="gap:8px">${BEG_LESSONS.map(l => `<div class="panel" style="width:250px;margin:0"><b>${prog.lessons[l.id] ? '✅ ' : ''}${l.id}　${esc(l.title)}</b><div class="note">${esc(l.learn)}（約${l.mins}分）</div><button class="btn ${prog.lessons[l.id] ? '' : 'main'}" data-beg="lesson" data-id="${l.id}" ${lock ? 'disabled' : ''}>${prog.lessons[l.id] ? 'もう一度' : 'はじめる'}</button></div>`).join('')}</div>`;
     h += `<h3>用語集</h3><details class="panel"><summary>用語をひらく（配置（召喚）・SC・攻撃値など）</summary>${Object.entries(BEG_GLOSS).map(([k, v]) => `<p><b>${esc(k)}</b>：${esc(v)}</p>`).join('')}</details>`;
     h += `<h3>設定</h3><div class="panel"><label>案内の量：<select data-begsel="verbosity">${[['full', 'しっかり'], ['mid', 'ほどほど（初期）'], ['min', '最小（危険予告のみ）'], ['off', 'オフ']].map(([v, t]) => `<option value="${v}" ${prog.verbosity === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="note">一度見たヒントは自動では出しません。「しっかり」では状況が繰り返すたびに表示します。</div>
@@ -1117,7 +1149,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     ${R.step === 2 ? `<div class="err"><b>この操作で、今のデッキ・進行状況・設定が上書きされます。</b>（直前の内容は自動で退避され、復元後に「取り消す」で戻せます）</div><button class="btn danger" data-beg="doOverwrite">本当に上書きして復元</button> <button class="btn" data-beg="cancelRestore">やめる</button>`
       : `<button class="btn danger" data-beg="askOverwrite">上書きして復元…</button> <button class="btn" data-beg="doMerge">統合して復元（バックアップにあるものを追加）</button> <button class="btn" data-beg="cancelRestore">キャンセル</button>`}</div>`;
   }
-  const refresh = () => { if (screen === 'beg') { const y = window.scrollY; renderBeg(); window.scrollTo(0, y); } };
+  const begHome = () => { if (BEG.kind === 'stage') { PMENU.sec = 'solo'; screen = 'prep'; } else screen = 'beg'; };   // クエストは④対戦→ソロプレイ、レッスンは①入門へ戻る
+  const refresh = () => { if (screen === 'beg') { const y = window.scrollY; renderBeg(); window.scrollTo(0, y); } else if (screen === 'prep') { const y = window.scrollY; renderPrep(); window.scrollTo(0, y); } };
   const readAny = text => { const res = BEGC.parseBackup(text); if (!res.ok) { BUI.restore = null; BUI.msg = '✖ ' + res.err; } else { BUI.restore = { res, step: 1 }; BUI.msg = ''; } refresh(); };
   function afterRestore(r) {
     if (!r.ok) { BUI.msg = '✖ ' + (r.err || '保存に失敗しました'); BUI.restore = null; return refresh(); }
@@ -1193,12 +1226,12 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (BEG.kind !== 'stage' || !G) return;
     if (!stable()) return UI.toast('AIの手番・処理中は中断できません。自分の手番になってからお試しください');
     if (!BEGC.saveResume(metaNow())) return UI.toast('⚠ 保存できませんでした（容量不足など）。中断せずに続けてください');
-    leaveSession(false, true); UI.toast('中断しました。入門メニューの「続きから」で再開できます');
+    leaveSession(false, true); UI.toast('中断しました。クエストの「続きから」で再開できます');
   }
   function leaveSession(toMenu, keepResume) {
     const o = ONL; if (o) { o.stop = true; } ONL = null; AI.sides = new Set(); G = null; RNG = Math.random; BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); UI.pk = null; UI.sel = null; UI.busy = false;
     const go = document.getElementById('gameover'); if (go) go.remove(); UI.overShown = false; UI.aimEnd && UI.aimEnd();
-    if (toMenu !== false || keepResume) { screen = 'beg'; show(); } paintCoach();
+    if (toMenu !== false || keepResume) { begHome(); show(); } paintCoach();
   }
 
   /* ===== 既存関数の「包み」（BEG.on の時だけ働く） ===== */
@@ -1237,7 +1270,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     return r;
   });
   const _leave = leaveOnline;
-  leaveOnline = function () { const was = BEG.on, ret = BEG.ret; const r = _leave.apply(this, arguments); if (was) { BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); RNG = Math.random; if (ret) setTimeout(() => { screen = 'beg'; show(); }, 0); paintCoach(); } return r; };
+  leaveOnline = function () { const was = BEG.on, ret = BEG.ret; const r = _leave.apply(this, arguments); if (was) { BEG.on = false; BEGC.Coach.stop(); BEGC.undo.clear(); RNG = Math.random; if (ret) setTimeout(() => { begHome(); show(); }, 0); paintCoach(); } return r; };
 
   function onStageEnd(w) {
     BEGC.clearResume(); const won = w === BEG.seat, st = BEG_STAGES.find(s => s.id === BEG.id); let msg = '';
@@ -1248,7 +1281,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       saveP();
     }
     const box = document.querySelector('#gameover .gobox'); if (!box) return;
-    const gb = box.querySelector('#goback'); if (gb) { gb.textContent = '入門メニューへ戻る'; BEG.ret = true; }
+    const gb = box.querySelector('#goback'); if (gb) { gb.textContent = BEG.kind === 'stage' ? 'クエストへ戻る' : '入門メニューへ戻る'; BEG.ret = true; }
     if (!msg) return; // 振り返りの表示は行わない（メッセージがある時だけ追加）
     const ex = document.createElement('div'); ex.innerHTML = `<div class="gosub">${esc(msg)}</div>`;
     box.insertBefore(ex, gb || null);
@@ -1269,7 +1302,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       if (C.done) body = `<div class="coachsay"><b>${esc(GUIDE.tone.done)}</b>「${esc(L.title)}」が完了しました。</div><div class="coachbtn"><button class="btn main" data-beg="nextLesson">${BEG_LESSONS.findIndex(l => l.id === L.id) < BEG_LESSONS.length - 1 ? '次のレッスンへ' : '入門メニューへ'}</button><button class="btn" data-beg="quitLesson">入門メニューへ</button></div>`;
       else body = `<div class="coachsay">${esc(s ? s.say : '')}</div><div class="coachbtn">${s && s.next ? '<button class="btn main" data-beg="next">次へ</button>' : ''}${un}<button class="btn sm" data-beg="skipLesson">スキップ</button><button class="btn sm" data-beg="quitLesson">やめる</button></div><div class="note">${esc(L.id)} ${esc(L.title)}　${C.i + 1}/${L.steps.length}</div>`;
     } else {
-      body = `<div class="coachsay">${BEG.bubble ? esc(BEG.bubble) : esc(GUIDE.tone.start)}</div><div class="coachbtn">${un}<button class="btn sm" data-beg="suspend" title="今の対戦を保存して入門メニューへ">💾 中断</button></div>`;
+      body = `<div class="coachsay">${BEG.bubble ? esc(BEG.bubble) : esc(GUIDE.tone.start)}</div><div class="coachbtn">${un}<button class="btn sm" data-beg="suspend" title="今の対戦を保存してクエストへ">💾 中断</button></div>`;
     }
     c.innerHTML = `<div class="coachhead"><span class="coachico">${GUIDE.icon}</span><b>${esc(GUIDE.name)}</b><button class="btn sm" data-beg="toggleCoach">${BEG.collapsed ? '▲' : '▼'}</button></div>${BEG.collapsed ? '' : body}`;
     applyHl(); syncCoachH();
@@ -1416,14 +1449,14 @@ function lbBase() {
   const S = LBN.state;
   if (S === 'off') return `<p class="note">いまオンラインの人数と名前が見られます（ログイン不要）。「ロビーに入る」を押すまで、通信はしません。入ると、あなたの<b>名前</b>と<b>接続中であること</b>だけが、ロビーにいる人に見えます。</p><div class="bar"><button class="btn main" data-lb="enter">ロビーに入る</button></div>`;
   if (S === 'connecting') return `<p class="note">ロビーに接続しています…</p>`;
-  if (S === 'error') return `<div class="err">✖ ${esc(LBN.err)}</div><p class="note">ゲームや、下の「オンライン対戦」（部屋番号）には影響しません。</p><div class="bar"><button class="btn main" data-lb="enter">もう一度つなぐ</button><button class="btn" data-lb="leave">やめる</button></div>`;
+  if (S === 'error') return `<div class="err">✖ ${esc(LBN.err)}</div><p class="note">ゲームや、「ルームマッチ」（部屋番号）には影響しません。</p><div class="bar"><button class="btn main" data-lb="enter">もう一度つなぐ</button><button class="btn" data-lb="leave">やめる</button></div>`;
   const me = LBN.me && LBN.me.id, ps = LBN.peers.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, 'ja')));
   const shown = ps.slice(0, LBC.maxShow), more = ps.length - shown.length;
   return `<div><b>いまオンライン：<span class="serif" style="font-size:18px">${ps.length}</span>人</b></div>
   <div class="lbpeers">${shown.map(p => `<span class="lbchip${p.id === me ? ' me' : ''}">${esc(p.name)}${p.id === me ? '（あなた）' : ''}</span>`).join('')}${more > 0 ? `<span class="note">ほか${more}人</span>` : ''}</div>
   <div class="bar"><button class="btn" data-lb="leave">ロビーから出る</button></div>`;
 }
-function lobbyNetHTML() { return `<h3 style="margin-top:22px">共通ロビー　<span class="badge serif">β</span></h3><div class="panel" id="lbnet" style="max-width:640px">${lbInner()}</div>`; }
+function lobbyNetHTML() { return `<h3 style="margin-top:22px">ランダムマッチ　<span class="badge serif">β</span></h3><div class="panel" id="lbnet" style="max-width:640px">${lbInner()}</div>`; }
 function lbPaint() { const el = document.getElementById('lbnet'); if (el) el.innerHTML = lbInner(); }
 
 /* --- 接続 --- */
@@ -1838,6 +1871,71 @@ function qmClosed(gen, rm) {
     };
     if (nm === 'createRoom') createRoom = wrap; else joinRoom = wrap;
   }
+})();
+/* ---------- 対戦中の画面ロック ----------
+   ・対戦が始まると対戦画面に固定し、タブ（メニュー）を隠して、他の画面へ移れないようにする。
+   ・戻るボタン：履歴に1件足して、対戦中の「戻る」は対戦画面に留める。ページを閉じる・再読み込み・URL入力は、ブラウザの確認ダイアログで止める（ブラウザの仕様上、完全には禁止できない）。
+   ・対戦が決着して「結果」を閉じる（G=null）と、自動で解除。投了・通信切断（敗北）・結果画面は従来どおり。
+   ・対戦中にエラーが出たときだけ「中断して戻る」ボタンを出す（戻れなくなる事故を防ぐ）。
+   ・入門（レッスン／入門対戦）は、独自の「中断→再開」の流れがあるため対象外。
+   既存のゲーム進行・通信には触れず、show()／タブのクリックを包むだけ。 */
+const BL = { on: false, pushed: false, popping: false, rePush: false, err: false };
+const blActive = () => { try { return !!G && !(typeof BEG !== 'undefined' && BEG.on) && (G.over == null || !!UI.overShown); } catch (e) { return false; } };
+function blEnsureBtn() {
+  let b = document.getElementById('blexit');
+  if (BL.on && BL.err) {
+    if (!b) { b = document.createElement('button'); b.id = 'blexit'; b.type = 'button'; b.className = 'btn blexit'; b.textContent = '⚠ 対戦を中断してサイトに戻る'; b.onclick = blForceExit; document.body.appendChild(b); }
+  } else if (b) b.remove();
+}
+function blSync() {
+  const a = blActive();
+  if (a === BL.on) return blEnsureBtn();
+  BL.on = a; document.body.classList.toggle('inbattle', a);
+  try {
+    if (a) {
+      BL.err = false;
+      if (BL.popping) BL.rePush = true; else if (!BL.pushed) { history.pushState({ bgBattle: 1 }, ''); BL.pushed = true; }
+    } else {
+      BL.err = false;
+      if (BL.pushed && !BL.popping) { BL.popping = true; BL.pushed = false; history.back(); }
+    }
+  } catch (e) { BL.pushed = false; BL.popping = false; }
+  blEnsureBtn();
+}
+/* 中断して戻る（強制）：オンラインなら退出＝相手には通信切断（相手の勝ち）として伝わる */
+function blForceExit() {
+  try { if (ONL) ONL.stop = true; } catch (e) { }
+  try { leaveOnline(); } catch (e) { try { closeNet(); } catch (e2) { } try { ONL = null; LOB = null; } catch (e3) { } }
+  const go = document.getElementById('gameover'); if (go) go.remove();
+  try { UI.overShown = false; UI.busy = false; UI.pk = null; UI.sel = null; UI.selHand = null; } catch (e) { }
+  try { const m = $('#modal'); if (m) m.style.display = 'none'; const d = $('#dlg'); if (d) d.innerHTML = ''; } catch (e) { }
+  G = null; screen = 'prep';
+  try { show(); } catch (e) { try { $('#app').innerHTML = '<p>対戦を終了しました。</p>'; } catch (e2) { } }
+  blSync();
+}
+(function () {
+  const _show = show;
+  show = function () {
+    if (blActive() && screen !== 'battle') screen = 'battle';   // どこから呼ばれても、対戦中は対戦画面に固定
+    const r = _show.apply(this, arguments); blSync(); return r;
+  };
+  // タブ／画面移動ボタン（data-act=nav）を、対戦中は無効にする（他のクリック処理より先に止める）
+  window.addEventListener('click', e => {
+    const el = e.target && e.target.closest ? e.target.closest('[data-act=nav]') : null;
+    if (el && blActive() && el.dataset.s !== 'battle') { e.stopImmediatePropagation(); e.preventDefault(); UI.toast('対戦中は他のページへ移動できません。対戦を終えると戻れます（投了もできます）'); }
+  }, true);
+  window.addEventListener('popstate', () => {
+    try {
+      if (BL.popping) { BL.popping = false; if (BL.rePush && blActive()) { BL.rePush = false; history.pushState({ bgBattle: 1 }, ''); BL.pushed = true; } BL.rePush = false; return; }
+      if (blActive()) { history.pushState({ bgBattle: 1 }, ''); BL.pushed = true; UI.toast('対戦中は「戻る」は使えません'); }
+      else BL.pushed = false;
+    } catch (e) { }
+  });
+  window.addEventListener('beforeunload', e => { if (blActive()) { e.preventDefault(); e.returnValue = ''; return ''; } });
+  const onErr = () => { if (BL.on) { BL.err = true; blEnsureBtn(); } };
+  window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
+  // 結果画面を閉じた（G=null）など、show() を通らずに状態が変わった場合の取りこぼし防止
+  setInterval(() => { try { blSync(); } catch (e) { } }, 1000);
 })();
 /* ---------- イベント ---------- */
 let lpTimer = null, lpFired = false;

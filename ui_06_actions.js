@@ -100,6 +100,7 @@ function onClick(e) {
     case 'joinRoom': joinRoom(($('#roomcode') || {}).value || ''); break;
     case 'leaveRoom': leaveLobby(); break;
     case 'lobReady': lobReady(); break;
+    case 'pmenu': pmenuSet(el.dataset.k, el.dataset.v); break;
   }
 }
 function confirmSell(i) {
