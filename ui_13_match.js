@@ -7,6 +7,7 @@
    ・探すたびに世代番号（gen）を進め、古い非同期の結果・タイマー・接続は、世代が違えば捨てる。
    ・6桁の部屋番号による対戦（createRoom / joinRoom）は変更しない。 */
 const QM = {
+  mode: 'free',          // 探しているルール（free＝フリーデッキルール／my＝マイデッキルール）。DBの組み合わせ（p_mode）に渡す
   st: 'idle',            // idle / searching / waiting（ホスト待機）/ connecting（ゲスト接続中）/ prep（対戦準備中）/ playing（対戦中）
   gen: 0, tries: 0, role: null, room: null, msg: '', msgKind: '', note: '',
   waitStart: 0, guestSeenAt: 0, hbBusy: false, hbErr: 0, peerErr: null, pend: [], tm: {},
@@ -47,7 +48,7 @@ function qmHTML(onState) {
   if (S === 'prep') return `<div class="lbq"><p class="note">自動マッチングで対戦準備中です。</p></div>`;
   if (S === 'playing') return `<div class="lbq"><p class="note">対戦中です。</p></div>`;
   const m = QM.msg ? `<div class="${QM.msgKind === 'timeout' ? 'warn' : 'err'}" style="margin:6px 0">${esc(QM.msg)}</div>` : '';
-  return `<div class="lbq">${m}${busy ? '<p class="note">部屋・対戦の途中です。終わってから探せます。</p>' : '<div class="bar"><button class="btn main" data-lb="search">対戦相手を探す</button></div>'}</div>`;
+  return `<div class="lbq"><p class="note">探すルール：<b>${RULE_NAME[QM.st !== 'idle' ? QM.mode : (typeof PMENU !== 'undefined' && PMENU.rule === 'my' ? 'my' : 'free')]}</b>（同じルールの相手と組みます）</p>${m}${busy ? '<p class="note">部屋・対戦の途中です。終わってから探せます。</p>' : '<div class="bar"><button class="btn main" data-lb="search">対戦相手を探す</button></div>'}</div>`;
 }
 
 /* --- 開始 --- */
@@ -60,7 +61,7 @@ async function qmStart(retry) {
   if (!retry && QM.st !== 'idle') return;
   if (!(LBN.state === 'on' && LBN.sb && LBN.me)) return qmFinish('error', 'ロビーにつながってから探してください。');
   if (LOB || ONL || (typeof deckLocked === 'function' && deckLocked())) return qmFinish('error', '部屋または対戦の途中のため、探せません。');
-  if (!retry) QM.tries = 0;
+  if (!retry) { QM.tries = 0; QM.mode = (typeof PMENU !== 'undefined' && PMENU.rule === 'my') ? 'my' : 'free'; }
   const gen = ++QM.gen; qmClear(); QM.st = 'searching'; QM.msg = ''; QM.msgKind = ''; QM.role = null; QM.room = null;
   if (!retry) QM.note = '';
   qmStartTick(); lbPaint(); if (screen === 'prep') renderPrep();
@@ -70,7 +71,7 @@ async function qmStart(retry) {
     qmDropNet();
     await qmLeaveDb();                                  // 古い部屋が残っていれば閉じてから探す
     if (gen !== QM.gen) return;
-    const room = await lbRpc('lb_quick_match', { p_mode: 'free' });
+    const room = await lbRpc('lb_quick_match', { p_mode: QM.mode });
     if (gen !== QM.gen) { qmLeaveDb(); return; }        // 探している間にキャンセルされた：作られた部屋はすぐ閉じる
     QM.room = room;
     if (room.role === 'host') qmHost(gen, room); else qmGuest(gen, room);
@@ -89,6 +90,7 @@ function qmWhyMsg(e) {
   const w = (e && (e.why || e.type || e.message)) || '';
   if (/peerjs-load/.test(w)) return '通信ライブラリ（PeerJS）を読み込めませんでした。ネット接続を確認してください。';
   if (/RATE_LIMIT/.test(w)) return '操作が多すぎます。少し待ってからやり直してください。';
+  if (/BAD_MODE/.test(w)) return 'マイデッキルールのランダムマッチには、Supabase の更新が必要です（supabase/schema.sql を再実行してください）。フリーデッキルールは今までどおり遊べます。';
   if (/NO_NAME/.test(w)) return '名前が登録されていません。ロビーに入り直してください。';
   if (/ALREADY_IN_ROOM/.test(w)) return 'すでに別の部屋にいます。';
   if (/rejected|full/.test(w)) return '相手に受け入れられませんでした。';
@@ -104,7 +106,7 @@ async function qmFail(gen, e, report) {
   QM.st = 'searching';
   if (report) await qmReport(false, String(why), Date.now() - t0);   // ゲストの報告：その人はこの部屋に戻れなくなる（DB）
   else await qmLeaveDb();                                              // ホスト側・探す途中の失敗：部屋を閉じる（ゲストの失敗扱いにしない）
-  if ((e && e.fatal) || /RATE_LIMIT|NO_NAME|BAD_NAME/.test(String(why))) return qmFinish('error', msg);   // 再試行しても直らない失敗は、すぐ知らせる
+  if ((e && e.fatal) || /RATE_LIMIT|NO_NAME|BAD_NAME|BAD_MODE/.test(String(why))) return qmFinish('error', msg);   // 再試行しても直らない失敗は、すぐ知らせる
   if (++QM.tries > QM.maxTries) return qmFinish('error', msg + `（${QM.maxTries}回やり直しましたが、つながりませんでした）`);
   QM.note = `${msg}　別の相手を探しています（再試行 ${QM.tries}/${QM.maxTries}）`;
   await qmSleep(QM.gen, 600).catch(() => { });

@@ -721,6 +721,9 @@ async function spellCollect(u, p, need) { // スペルコレクト：サイコ�
   else log(`${lnm(u)}：スペルコレクト（出目${d}）：加えられるスペルがデッキになかった`);
 }
 async function etb(u, p, stealth) {
+  // 盤に出て効果が発動するキャラクターは、効果発動のカットインを入れる（非公開の置き方では出さない）
+  if (!stealth && UI.abilityCut && (abU(u, 'kingEtb') || abU(u, 'witchEtb') || (abU(u, 'elemWater') && waterCount(p.deckList) >= 15) || abU(u, 'wizDice') || abU(u, 'seaEtb') ||
+    (u.cid === 'normalGob' && p.hand.some(h => CARDS[h].kind === 'char' && CARDS[h].race === 'ゴブリン' && CARDS[h].rank === CARDS[u.cid].rank)))) await UI.abilityCut(u);
   if (abU(u, 'kingEtb')) {
     const n = 1 + Math.floor((u.sacSum || 0) / 3000);
     for (let k = 0; k < n; k++) {

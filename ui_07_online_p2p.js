@@ -170,6 +170,7 @@ async function joinRoom(code) {
 }
 function enterLobby(code, role) {
   LOB = { code, role, room: role === 'host' ? { created: Date.now(), guest: false, status: 'lobby', hostReady: false, guestReady: false } : null, deckId: PREP.a, starting: false, started: null };
+  if (role === 'host') LOB.room.rule = (typeof QM !== 'undefined' && QM.st !== 'idle' && QM.mode) ? QM.mode : PMENU.rule;   // 部屋のルール（部屋の主が決め、入室者へは部屋の情報として届く）
   screen = 'prep'; show();
 }
 function leaveLobby() { if (ONL) return; closeNet(); LOB = null; renderPrep(); }
@@ -177,6 +178,7 @@ function onRoomChange() {
   const L = LOB, r = L && L.room; if (!r) { if (screen === 'prep') renderPrep(); return; }
   if (r.status === 'playing' && !ONL && L.started !== r.seed) { L.started = r.seed; startOnline(); return; }
   if (L.role === 'host' && r.status === 'lobby' && r.hostReady && r.guestReady && r.guest && !L.starting) {
+    if (r.rule === 'my') { const bad = r.hostDeckKind !== 'my' ? 'host' : r.guestDeckKind !== 'my' ? 'guest' : null; if (bad) { if (bad === 'guest') UI.toast('相手のデッキがマイデッキではないため、始められません'); roomUpdate({ [bad + 'Ready']: false }); return; } }
     L.starting = true;
     roomUpdate({ status: 'playing', seed: 1 + Math.floor(Math.random() * 2147483000), seat0: Math.random() < .5 ? 'host' : 'guest' });
     return;
@@ -189,22 +191,25 @@ async function lobReady() {
   if (r[key]) { roomUpdate({ [key]: false }); return; }
   const d = allDecks().find(d => d.id === L.deckId), v = validateDeck(d.list);
   if (v.err.length) return UI.toast('構築ルール違反のデッキでは対戦できません');
+  if ((r.rule || 'free') === 'my' && deckKind(d) !== 'my') return UI.toast('マイデッキルールでは、マイデッキしか使えません');
   const ids = Object.keys(d.list).sort().flatMap(k => Array(d.list[k]).fill(k));
-  roomUpdate({ [role + 'Deck']: ids, [role + 'DeckName']: d.name, [key]: true });
+  roomUpdate({ [role + 'Deck']: ids, [role + 'DeckName']: d.name, [role + 'DeckKind']: deckKind(d), [key]: true });
 }
 const pubInfo = ids => { const m = {}; for (const id of ids || []) if (CARDS[id] && CARDS[id].rank >= 2 && CARDS[id].kind !== 'char') m[id] = (m[id] || 0) + 1; return Object.entries(m).map(([id, n]) => `${esc(CARDS[id].name)}${n > 1 ? '×' + n : ''}（R${CARDS[id].rank}）`).join('、') || 'なし'; };
 function lobbyHTML() {
   if (!LOB) return `<h3 style="margin-top:22px">ルームマッチ</h3><div class="panel"><p class="note">「部屋をつくる」で表示される6桁の番号を相手に伝え、相手が同じ番号を入力して入室します。入室後に各自がデッキを選び、双方が「対戦可能」を押すと始まります。先行・後攻はランダムです。<br>※ 相手と同じページ（同じURL）を開いてください。通信はブラウザ同士の直接接続（P2P）で、サーバーは要りません。</p><div class="bar"><button class="btn main" data-act="mkRoom">部屋をつくる</button><span class="note">または</span><input type="text" id="roomcode" inputmode="numeric" maxlength="6" placeholder="部屋番号（6桁）" style="width:150px"><button class="btn" data-act="joinRoom">入室</button></div>${LOBERR ? `<div class="err">${esc(LOBERR)}</div>` : ''}</div>`;
   const r = LOB.room || {}, role = LOB.role, opp = role === 'host' ? 'guest' : 'host';
-  const d = allDecks().find(d => d.id === LOB.deckId) || allDecks()[0], v = validateDeck(d.list), ready = !!r[role + 'Ready'];
+  const rule = r.rule === 'my' ? 'my' : 'free', rd = decksForRule(rule);
+  if (!rd.some(x => x.id === LOB.deckId)) LOB.deckId = rd[0].id;
+  const d = allDecks().find(d => d.id === LOB.deckId) || rd[0], v = validateDeck(d.list), ready = !!r[role + 'Ready'];
   const myIds = Object.keys(d.list).flatMap(k => Array(d.list[k]).fill(k));
   const starting = r.status === 'playing';
-  return `<h3 style="margin-top:22px">${LOB.matched ? 'ランダムマッチ' : 'ルームマッチ'}　<span class="badge serif">${LOB.matched ? 'ロビー対戦' : '部屋番号 ' + esc(LOB.code)}</span></h3><div class="mrow">
-  <div class="panel" style="min-width:300px"><b>あなた（${role === 'host' ? '部屋の主' : '入室者'}）</b><br><select data-sel="lob.deck" ${ready ? 'disabled' : ''}>${allDecks().map(x => `<option value="${x.id}" ${x.id === LOB.deckId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+  return `<h3 style="margin-top:22px">${LOB.matched ? 'ランダムマッチ' : 'ルームマッチ'}　<span class="badge serif">${LOB.matched ? 'ロビー対戦' : '部屋番号 ' + esc(LOB.code)}</span> <span class="badge">${RULE_NAME[rule]}</span></h3><div class="mrow">
+  <div class="panel" style="min-width:300px"><b>あなた（${role === 'host' ? '部屋の主' : '入室者'}）</b><br><select data-sel="lob.deck" ${ready ? 'disabled' : ''}>${rd.map(x => `<option value="${x.id}" ${x.id === LOB.deckId ? 'selected' : ''}>${esc(x.name)}［${kindTag(x)}］</option>`).join('')}</select>
   <div class="note">${deckSize(d.list)}枚　R1:${v.r[0]} R2:${v.r[1]} R3:${v.r[2]}</div>${v.err.map(e => `<div class="err">✖ ${esc(e)}</div>`).join('')}
   <div class="note">相手に公開される情報（キャラ以外のランク2以上）：${pubInfo(myIds)}</div>
   <div class="bar"><button class="btn ${ready ? '' : 'main'}" data-act="lobReady" ${starting || (!ready && v.err.length) ? 'disabled' : ''}>${ready ? '✔ 対戦可能（クリックで取り消し）' : '対戦可能'}</button></div></div>
-  <div class="panel" style="min-width:300px"><b>相手</b><br>${r[opp] ? (r[opp + 'Ready'] ? `<span class="ok">✔ 対戦可能</span><div class="note">デッキ：${esc(r[opp + 'DeckName'] || '')}</div><div class="note">公開情報（キャラ以外のランク2以上）：${pubInfo(r[opp + 'Deck'])}</div>` : '<span class="warn">入室済み・デッキ選択中…</span>') : '<span class="note">相手の入室を待っています…</span>'}</div></div>
+  <div class="panel" style="min-width:300px"><b>相手</b><br>${r[opp] ? (r[opp + 'Ready'] ? `<span class="ok">✔ 対戦可能</span><div class="note">デッキ：${esc(r[opp + 'DeckName'] || '')}${r[opp + 'DeckKind'] ? '［' + (r[opp + 'DeckKind'] === 'my' ? 'マイ' : 'フリー') + '］' : ''}</div><div class="note">公開情報（キャラ以外のランク2以上）：${pubInfo(r[opp + 'Deck'])}</div>` : '<span class="warn">入室済み・デッキ選択中…</span>') : '<span class="note">相手の入室を待っています…</span>'}</div></div>
   <p class="note">${starting ? '対戦を開始します…' : '双方が「対戦可能」を押すと、先行・後攻がランダムに決まって開始します。'}</p><div class="bar"><button class="btn danger" data-act="leaveRoom" ${starting ? 'disabled' : ''}>部屋を出る</button></div>`;
 }
 

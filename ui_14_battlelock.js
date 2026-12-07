@@ -3,10 +3,10 @@
    ・戻るボタン：履歴に1件足して、対戦中の「戻る」は対戦画面に留める。ページを閉じる・再読み込み・URL入力は、ブラウザの確認ダイアログで止める（ブラウザの仕様上、完全には禁止できない）。
    ・対戦が決着して「結果」を閉じる（G=null）と、自動で解除。投了・通信切断（敗北）・結果画面は従来どおり。
    ・対戦中にエラーが出たときだけ「中断して戻る」ボタンを出す（戻れなくなる事故を防ぐ）。
-   ・入門（レッスン／入門対戦）は、独自の「中断→再開」の流れがあるため対象外。
+   ・入門（レッスン／クエスト）も同じ。抜けるときは、その画面の「やめる」「中断」「結果を閉じる」を使う（G=null で自動解除）。
    既存のゲーム進行・通信には触れず、show()／タブのクリックを包むだけ。 */
 const BL = { on: false, pushed: false, popping: false, rePush: false, err: false };
-const blActive = () => { try { return !!G && !(typeof BEG !== 'undefined' && BEG.on) && (G.over == null || !!UI.overShown); } catch (e) { return false; } };
+const blActive = () => { try { return !!G && (G.over == null || !!UI.overShown); } catch (e) { return false; } };
 function blEnsureBtn() {
   let b = document.getElementById('blexit');
   if (BL.on && BL.err) {

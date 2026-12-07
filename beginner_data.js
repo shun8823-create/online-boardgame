@@ -158,7 +158,6 @@ const BEG_STAGES = [
   { id: 'S2', title: 'ゴブリンで押す', me: 'p_gob', ai: 'p_oudo', shop: false, hints: true, unlock: null, intro: 'ゴブリンデッキです。連鎖配置で数をそろえ、パレード・突撃司令で押しましょう。' },
   { id: 'S3', title: 'ショップを使う', me: null, ai: 'p_gob', shop: true, hints: true, unlock: 'p_wild', intro: 'ここからショップが使えます。勝つとワイルドデッキが開放されます。' },
   { id: 'S4', title: 'ワイルドと戦う', me: null, ai: 'p_wild', shop: true, hints: true, unlock: null, intro: '相手はワイルドデッキ。速い相手には、アバターの守りが大切です。' },
-  { id: 'S5', title: '卒業試験', me: null, ai: null, shop: true, hints: false, unlock: null, intro: '案内・ヒント・危険予告はいっさい出ません（設定にかかわらず）。好きなデッキの組み合わせで勝ちましょう。' },
 ];
 
 /* ---- ヒント（初めて起きた時に1回だけ） ---- */

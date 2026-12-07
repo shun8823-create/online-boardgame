@@ -45,7 +45,7 @@ const BEGC = (() => {
   const ZONES = ['sea', 'ins'];
   function buildBackup(decks) {
     const set = { sfx: ST() && ST().get('bg_sfx') }; for (const z of ZONES) set['zone_' + z] = ST() && ST().get('bgZone_' + z);
-    return { app: 'taisen-board-game', kind: 'backup', v: 1, build: BEG_BUILD, savedAt: new Date().toISOString(), decks: decks.map(d => ({ id: d.id, name: d.name, list: d.list })), beginner: loadProg(), settings: set };
+    return { app: 'taisen-board-game', kind: 'backup', v: 1, build: BEG_BUILD, savedAt: new Date().toISOString(), decks: decks.map(d => ({ id: d.id, name: d.name, list: d.list, ...(d.kind === 'free' || d.kind === 'my' ? { kind: d.kind } : {}) })), beginner: loadProg(), settings: set };
   }
   const backupText = o => 'BGBK1:' + b64e(JSON.stringify(o));
   function parseBackup(text) {
@@ -60,7 +60,7 @@ const BEGC = (() => {
       if (!d || typeof d.id !== 'string' || typeof d.name !== 'string' || !d.list || typeof d.list !== 'object') { warn.push('形式の違うデッキを1つ除外しました'); continue; }
       const bad = Object.entries(d.list).filter(([k, n]) => !CARDS[k] || !Number.isInteger(n) || n < 1 || n > 99);
       if (bad.length) { warn.push(`「${d.name}」は未知のカードを含むため除外しました`); continue; }
-      decks.push({ id: d.id, name: d.name.slice(0, 40), list: { ...d.list } });
+      decks.push({ id: d.id, name: d.name.slice(0, 40), list: { ...d.list }, ...(d.kind === 'free' || d.kind === 'my' ? { kind: d.kind } : {}) });
     }
     return { ok: true, data: { decks, beginner: normProg(o.beginner), settings: o.settings || {}, savedAt: o.savedAt || '', build: o.build || '' }, warn };
   }

@@ -10,6 +10,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
   const findDeck = id => BEG_DECKS[id] || allDecks().find(d => d.id === id);
+  const myDeckIds = () => { const l = allDecks().filter(d => deckKind(d) === 'my' && !validateDeck(d.list).err.length).map(d => d.id); return l.length ? l : decksOpen(); };   // クエストで使えるデッキ＝マイデッキ（構築ルールを満たすもの）
   const deckName = id => { const d = findDeck(id); return d ? d.name : id; };
   const fmtT = t => { try { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; } catch (e) { return ''; } };
   const stable = () => !!G && !!ONL && ONL.ai && G.over == null && !UI.busy && !UI.pk && !ONL.pending && !ONL.aiBusy && !(ONL.queue && ONL.queue.length) && G.active === ONL.me;
@@ -44,10 +45,10 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const qi = BEG_STAGES.findIndex(s => s.id === BUI.q);
     if (qi >= 0) {
       const s = BEG_STAGES[qi], op = stageOpen(qi), c = prog.stages[s.id] && prog.stages[s.id].clear, sel = BUI.sel[s.id] || {};
-      const me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
+      const myIds = myDeckIds(), me = s.me || (myIds.includes(sel.me) ? sel.me : myIds[0]), ai = s.ai || sel.ai || ids[0];
       h += `<div class="panel qdetail"><div class="qdh"><b>${s.id}　${esc(s.title)}</b><button type="button" class="btn sm" data-beg="qclose">閉じる</button></div>
       <p>${esc(s.intro)}</p>
-      <div class="note">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, ids)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
+      <div class="note">あなた：${s.me ? '<b>' + esc(deckName(s.me)) + '</b>' : `<select data-begsel="${s.id}.me">${optD(me, myIds)}</select>`}　相手：${s.ai ? '<b>' + esc(deckName(s.ai)) + '</b>' : `<select data-begsel="${s.id}.ai">${optD(ai, ids)}</select>`}</div>
       <div class="note">${s.shop ? 'ショップあり' : 'ショップなし'}／${s.hints ? '案内あり' : '案内なし'}${s.unlock ? '／勝つと「' + esc(deckName(s.unlock)) + '」が開放' : ''}</div>
       <div class="note">AIの強さは通常モードと同じです。途中で中断して、続きから再開もできます。</div>
       ${op ? '' : '<div class="note">前のクエストをクリアすると挑戦できます。</div>'}
@@ -167,8 +168,9 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   async function startStage(id) {
     if (deckLocked()) return UI.toast('対戦中です。決着がつくまで始められません');
     const i = BEG_STAGES.findIndex(s => s.id === id), s = BEG_STAGES[i]; if (!s || !stageOpen(i)) return;
-    const ids = decksOpen(), sel = BUI.sel[id] || {}, me = s.me || sel.me || ids[0], ai = s.ai || sel.ai || ids[0];
+    const ids = decksOpen(), myIds = myDeckIds(), sel = BUI.sel[id] || {}, me = s.me || (myIds.includes(sel.me) ? sel.me : myIds[0]), ai = s.ai || sel.ai || ids[0];
     const dm = findDeck(me), da = findDeck(ai); if (!dm || !da) return;
+    if (!s.me && deckKind(dm) !== 'my') return UI.toast('クエストでは、マイデッキ（所持中のカードだけで組んだデッキ）を使えます');
     if (BEGC.loadResume() && !(await confirmBox('中断した対戦があります。新しく始めると、中断した対戦は破棄されます。よろしいですか？'))) return;
     BEGC.clearResume(); begin('stage', id); BEG.hints = s.hints && prog.verbosity !== 'off'; BEG.shop = s.shop; BEG.seat = 0; BEG.meDeck = me; BEG.aiDeck = ai; BEG.stageKey = id; BEG._abSeen = {};
     ONL = mkONL(0); AI.sides = new Set([1]); newGame(mk(dm.list), mk(da.list)); G.players[1].name = 'AI'; if (playerName()) G.players[0].name = playerName(); G.opt = { coach: true }; if (!s.shop) G.opt.noShop = true; screen = 'battle'; show();
@@ -237,7 +239,6 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (won && st) {
       const first = !(prog.stages[st.id] && prog.stages[st.id].clear); prog.stages[st.id] = { clear: true, turns: G.turn, at: Date.now(), deck: BEG.meDeck };
       if (st.unlock && !prog.unlocked.includes(st.unlock)) { prog.unlocked.push(st.unlock); msg = `🎉 「${deckName(st.unlock)}」が開放されました！`; }
-      if (first && st.id === 'S5') msg += ' 🎓 卒業おめでとうございます。通常モードでも、ここで覚えたことが使えます。';
       saveP();
     }
     const box = document.querySelector('#gameover .gobox'); if (!box) return;

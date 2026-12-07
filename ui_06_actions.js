@@ -67,9 +67,10 @@ function onClick(e) {
     case 'goDeck': { const t = $('#deckpanel'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
     case 'goPool': window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'closeModal': $('#modal').style.display = 'none'; break;
-    case 'inc': { const id = el.dataset.id; B.list[id] = (B.list[id] || 0) + 1; renderBuilder(); break; }
+    case 'deckKind': B.kind = el.dataset.v === 'free' ? 'free' : 'my'; if (B.kind === 'my') B.F.own = 'own'; renderBuilder(); break;
+    case 'inc': { const id = el.dataset.id; if (B.kind === 'my' && !ownedNow(id)) { UI.toast('マイデッキには、所持していないカードは入れられません'); break; } B.list[id] = (B.list[id] || 0) + 1; renderBuilder(); break; }
     case 'dec': { const id = el.dataset.id; if (B.list[id] > 1) B.list[id]--; else delete B.list[id]; renderBuilder(); e.stopPropagation(); break; }
-    case 'newDeck': if (deckLocked()) { UI.toast('対戦中はデッキの作成・保存・削除はできません'); break; } B.id = null; B.name = '新しいデッキ'; B.list = {}; renderBuilder(); break;
+    case 'newDeck': if (deckLocked()) { UI.toast('対戦中はデッキの作成・保存・削除はできません'); break; } B.id = null; B.name = '新しいデッキ'; B.list = {}; B.kind = 'my'; B.F.own = 'own'; renderBuilder(); break;
     case 'dupDeck': if (deckLocked()) { UI.toast('対戦中はデッキの作成・保存・削除はできません'); break; } B.id = null; B.name = ($('#dname').value || 'デッキ') + '（複製）'; renderBuilder(); break;
     case 'delDeck': if (deckLocked()) { UI.toast('対戦中はデッキの作成・保存・削除はできません'); break; } { const did = B.id, dn = (userDecks.find(d => d.id === did) || {}).name; if (!did) { UI.toast('削除できるのは保存済みのデッキです（読み込むか保存してください）'); break; }
       localAsk(`デッキ「${dn}」を削除しますか？（元に戻せません）`, ['削除する', 'キャンセル']).then(r => { if (r !== '削除する') return; userDecks = userDecks.filter(d => d.id !== did); saveDecks(); if (B.id === did) { B.id = null; B.list = {}; B.name = '新しいデッキ'; B.src = null; } UI.toast(`「${dn}」を削除しました`); renderBuilder(); }); break; }
@@ -92,7 +93,7 @@ function onClick(e) {
     case 'toAction': UI.selHand = null; doAct({ t: 'toAction' }); break;
     case 'endTurn': { const f = own(VW()).filter(mustMove); if (f.length) { UI.toast('必ず移動しなければならないキャラクターがいます：' + f.map(nm).join('、')); break; } doAct({ t: 'end' }); } break;
     case 'grave': showGrave(+el.dataset.i); break;
-    case 'foeR2': showFoeR2(); break;
+    case 'foeR2': showFoeR2(el.dataset.tab || 'r2'); break;
     case 'zone': { const k = el.dataset.z, off = zOnNow(k); Store.set('bgZone_' + k, off ? '0' : '1'); UI['zoneOff_' + k] = off; UI.render(); break; }
     case 'hpage': UI.handPage = (UI.handPage || 0) + (+el.dataset.d); UI.render(); break;
     case 'togHand': UI.hideHand = !UI.hideHand; if (UI.hideHand) UI.selHand = null; UI.render(); break;
@@ -111,6 +112,7 @@ function confirmSell(i) {
 function startBattle() {
   if (deckLocked()) return;
   const da = allDecks().find(d => d.id === PREP.a), db = allDecks().find(d => d.id === PREP.b);
+  if (PMENU.rule === 'my' && (deckKind(da) !== 'my' || deckKind(db) !== 'my')) return UI.toast('マイデッキルールでは、マイデッキしか使えません');
   UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = false;
   newGame(mk(da.list), mk(db.list));
   screen = 'battle'; show();
