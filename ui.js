@@ -34,8 +34,8 @@ const CARD_IDS = Object.keys(CARDS).filter(k => k !== 'avatar');
 const DECK_IDS = CARD_IDS.filter(k => !CARDS[k].token);
 const RACES = [...new Set(CARD_IDS.map(k => CARDS[k].race).filter(Boolean))];
 const KIND_ORDER = { char: 0, spell: 1, item: 2, tech: 3 };
-const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '' };
-const B = { id: null, name: '新しいデッキ', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '' } };
+const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all', view: (() => { try { return localStorage.getItem('bg_cardView_v1') === 'sm' ? 'sm' : 'full'; } catch (e) { return 'full'; } })() };
+const B = { id: null, name: '新しいデッキ', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all' } };
 const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
 const STATUS_ICON = { burn: '🔥', chill: '❄', frost: '🧊', poison: '☠', venom: '☠☠', petrify: '🪨', paralyze: '⚡' };
 const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
@@ -61,6 +61,7 @@ function filterIds(f, deck) {
     if (f.kind !== 'all' && c.kind !== f.kind) return false;
     if (f.rank !== 'all' && String(c.rank) !== f.rank) return false;
     if (f.race !== 'all' && c.race !== f.race) return false;
+    if (f.own === 'own' && typeof begOwned === 'function' && !begOwned(id)) return false;   // 所持中（クエストで開放済み）のみ
     if (f.attr && f.attr !== 'all' && !cardAttrs(id).includes(f.attr)) return false;
     if (f.q && !(c.name + c.txt.join('') + (c.cond || '') + (c.cat || '') + (c.race || '') + cardAttrs(id).join('') + '属性').includes(f.q)) return false;
     return true;
@@ -117,7 +118,7 @@ function cardHTML(cid, o = {}) {
 const ATTRS = ['火', '水', '風', '土', '雷', '雪', '光', '闇'].filter(a => CARD_IDS.some(id => cardAttrs(id).includes(a))).concat([...new Set(CARD_IDS.flatMap(id => cardAttrs(id)))].filter(a => !['火', '水', '風', '土', '雷', '雪', '光', '闇'].includes(a)));
 function filterBar(f, scope) {
   const sel = (key, opts) => `<select data-sel="${scope}.${key}">${opts.map(([v, l]) => `<option value="${v}" ${f[key] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
+  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}${sel('own', [['all', 'すべてのカード'], ['own', '所持中のカードのみ']])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
 }
 
 
@@ -136,12 +137,13 @@ function fitSmallCards() {
 window.addEventListener('load', () => { fitSmallCards(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSmallCards); });
 /* ---------- 画面1: カード一覧 ---------- */
 function renderCards() {
-  $('#app').innerHTML = `<h2>カード一覧</h2><p class="note">カードをクリックで詳細。長押し（右クリック）でも全体を表示できます。能力・ステータスは各カードに記載。「」つきの効果はタップで詳しい解説が見られます。</p>${filterBar(F, 'F')}<div class="grid" id="grid"></div>`;
+  $('#app').innerHTML = `<h2>カード一覧</h2><p class="note">カードをクリックで詳細。長押し（右クリック）でも全体を表示できます。能力・ステータスは各カードに記載。「」つきの効果はタップで詳しい解説が見られます。</p>${filterBar(F, 'F')}<div class="bar"><span class="seg" role="group" aria-label="表示"><button class="btn sm${F.view === 'sm' ? ' main' : ''}" data-act="cardView" data-v="sm" aria-pressed="${F.view === 'sm'}">縮小版</button><button class="btn sm${F.view === 'sm' ? '' : ' main'}" data-act="cardView" data-v="full" aria-pressed="${F.view !== 'sm'}">全体版</button></span><span class="note" id="ownnote"></span></div><div class="grid" id="grid"></div>`;
   fillGrid();
 }
 function fillGrid() {
   const ids = filterIds(F);
-  $('#grid').innerHTML = ids.length ? ids.map(id => `<div class="gcard" data-act="detail" data-card="${id}">${cardHTML(id, { cls: 'full' })}</div>`).join('') : '<p class="note">該当するカードがありません</p>';
+  { const n = $('#ownnote'); if (n) n.textContent = ids.length + '枚を表示'; }
+  $('#grid').innerHTML = ids.length ? ids.map(id => `<div class="gcard" data-act="detail" data-card="${id}">${cardHTML(id, { cls: F.view === 'sm' ? 'sm' : 'full' })}</div>`).join('') : '<p class="note">該当するカードがありません</p>';
 }
 
 /* ---------- 画面2: デッキ構築 ---------- */
@@ -671,6 +673,7 @@ function onClick(e) {
     case 'sheetPlay': $('#modal').style.display = 'none'; doAct({ t: 'play', i: +el.dataset.i }); break;
     case 'eqdetail': $('#modal').style.display = 'none'; showDetail(el.dataset.wcid, null, +el.dataset.uid); break;
     case 'udetail': $('#modal').style.display = 'none'; showDetail(G.units[+el.dataset.uid].cid, +el.dataset.uid); break;
+    case 'cardView': F.view = el.dataset.v === 'sm' ? 'sm' : 'full'; try { localStorage.setItem('bg_cardView_v1', F.view); } catch (e) { } renderCards(); break;
     case 'goDeck': { const t = $('#deckpanel'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
     case 'goPool': window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'closeModal': $('#modal').style.display = 'none'; break;
@@ -1150,6 +1153,9 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     return h;
   }
   window.questHTML = questHTML;
+  /* 所持中のカード＝クエストで開放済みのデッキ（初期は王道・ゴブリン、S3クリアでワイルド）に入っているカード。
+     どのデッキにも入っていないカードは今のところ未所持。クエストを追加したら、開放するデッキ（unlock）や、ここの判定を拡張する */
+  window.begOwned = id => PRESETS.some(p => prog.unlocked.includes(p.id) && (p.list[id] || 0) > 0);
   function renderBeg() {
     const lock = deckLocked();
     const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;

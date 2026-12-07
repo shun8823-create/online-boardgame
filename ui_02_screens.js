@@ -1,11 +1,12 @@
 /* ---------- 画面1: カード一覧 ---------- */
 function renderCards() {
-  $('#app').innerHTML = `<h2>カード一覧</h2><p class="note">カードをクリックで詳細。長押し（右クリック）でも全体を表示できます。能力・ステータスは各カードに記載。「」つきの効果はタップで詳しい解説が見られます。</p>${filterBar(F, 'F')}<div class="grid" id="grid"></div>`;
+  $('#app').innerHTML = `<h2>カード一覧</h2><p class="note">カードをクリックで詳細。長押し（右クリック）でも全体を表示できます。能力・ステータスは各カードに記載。「」つきの効果はタップで詳しい解説が見られます。</p>${filterBar(F, 'F')}<div class="bar"><span class="seg" role="group" aria-label="表示"><button class="btn sm${F.view === 'sm' ? ' main' : ''}" data-act="cardView" data-v="sm" aria-pressed="${F.view === 'sm'}">縮小版</button><button class="btn sm${F.view === 'sm' ? '' : ' main'}" data-act="cardView" data-v="full" aria-pressed="${F.view !== 'sm'}">全体版</button></span><span class="note" id="ownnote"></span></div><div class="grid" id="grid"></div>`;
   fillGrid();
 }
 function fillGrid() {
   const ids = filterIds(F);
-  $('#grid').innerHTML = ids.length ? ids.map(id => `<div class="gcard" data-act="detail" data-card="${id}">${cardHTML(id, { cls: 'full' })}</div>`).join('') : '<p class="note">該当するカードがありません</p>';
+  { const n = $('#ownnote'); if (n) n.textContent = ids.length + '枚を表示'; }
+  $('#grid').innerHTML = ids.length ? ids.map(id => `<div class="gcard" data-act="detail" data-card="${id}">${cardHTML(id, { cls: F.view === 'sm' ? 'sm' : 'full' })}</div>`).join('') : '<p class="note">該当するカードがありません</p>';
 }
 
 /* ---------- 画面2: デッキ構築 ---------- */

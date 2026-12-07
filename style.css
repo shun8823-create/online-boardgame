@@ -788,3 +788,4 @@ main[data-hero]>h2:first-of-type{display:none}
 @media (max-width:600px){.qcar-track{--n:2}.qnav{width:30px;height:48px}.qtitle{font-size:13px}}
 .btn.modetile .mt-art.ai-blizzard,.btn.modetile .mt-art.ai-thunderStorm{background-position:50% 35%}
 .qart.ai-vetAdv{background-position:50% 4%}   /* ベテラン冒険者：頭が切れないよう上寄せ */
+.seg{display:inline-flex;gap:0}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}

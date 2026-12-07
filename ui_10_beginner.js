@@ -57,6 +57,9 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     return h;
   }
   window.questHTML = questHTML;
+  /* 所持中のカード＝クエストで開放済みのデッキ（初期は王道・ゴブリン、S3クリアでワイルド）に入っているカード。
+     どのデッキにも入っていないカードは今のところ未所持。クエストを追加したら、開放するデッキ（unlock）や、ここの判定を拡張する */
+  window.begOwned = id => PRESETS.some(p => prog.unlocked.includes(p.id) && (p.list[id] || 0) > 0);
   function renderBeg() {
     const lock = deckLocked();
     const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
