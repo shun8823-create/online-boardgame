@@ -79,7 +79,7 @@ function renderPrep() {
   const forced = !!pmenuForced();
   const rtb = (v, t) => `<button type="button" class="btn sm${PMENU.rule === v ? ' main' : ''}" data-act="pmenu" data-k="rule" data-v="${v}" aria-pressed="${PMENU.rule === v}" ${forced ? 'disabled' : ''}>${t}</button>`;
   const ruleHTML = `<h3>ルール</h3><div class="panel rulepanel"><span class="seg" role="group" aria-label="ルール">${rtb('free', 'フリーデッキルール')}${rtb('my', 'マイデッキルール')}</span>
-  <div class="note">${PMENU.rule === 'my' ? '<b>マイデッキしか使えません。</b>所持中のカードだけで組んだデッキ（マイデッキ）どうしで対戦します。' : '<b>フリーデッキも使えます。</b>所持状況に関係なく作ったデッキ（フリーデッキ）も、マイデッキも使えます。'}${forced ? '（部屋の中・探している間は変えられません）' : ''}</div></div>`;
+  <div class="note">${PMENU.rule === 'my' ? '<b>マイデッキしか使えません。</b>所持中のカードだけで組んだデッキ（マイデッキ）どうしで対戦します。' : '<b>フリーデッキも、マイデッキも使えます。</b>'}${forced ? '（部屋の中・探している間は変えられません）' : ''}</div></div>`;
   const multiHTML = `${ruleHTML}<h3 style="margin-top:22px">同じ端末で対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>先行</h3><select data-sel="prep.a">${opt(PREP.a, rd)}</select>${info(PREP.a)}</div>
   <div class="panel" style="min-width:300px"><h3>後攻</h3><select data-sel="prep.b">${opt(PREP.b, rd)}</select>${info(PREP.b)}</div></div>
   <p class="note">同じデッキを両者が選ぶこともできます。この版は<b>1台の端末で交代して遊ぶ</b>形式です（ターン開始時に画面を渡す確認が出ます）。オンラインで遊ぶ場合は、下の「オンライン対戦」（ランダムマッチ／ルームマッチ）を使ってください。</p>

@@ -512,7 +512,7 @@ async function battle0(att, def, opts) {
   if (!win && abU(def, 'counter') && !def.dead && !att.dead && def.owner !== G.active) { const cv = def.lp + OP(def); log(`カウンター：${lnm(def)}がバトルに勝ち、攻撃値${cv}のダメージを${lnm(att)}に与える`); damage(att, cv); }
   if (win) { if (!coinWin) log(`攻撃値${AV}（防御値${DV}）：攻撃側の勝利`); killUnit(def, rv); if (!isAv(def)) { const g = CARDS[def.cid].rank; G.players[att.owner].coins += g; log(`バトルに勝利：${G.players[att.owner].name}の貨幣ゲージ+${g}（${G.players[att.owner].coins}）`); } }
   if (rv && !win && !att.dead) { log(`公開バトル：${lnm(att)}の敗北`); killUnit(att, true); } // 公開した側が負けた場合も、必ず墓地に送られる
-  { const w = win ? att : def; if (!w.dead && abU(w, 'swordsman') && wps(w).some(c => CARDS[c].name.includes('剣')) && (win || w === def)) { w.lpBonus = (w.lpBonus || 0) + 500; w.lp += 500; log(`剣士：${lnm(w)}が「${CARDS[w.weapon].name}」を装備してバトルに勝ち、LP+500`); } }
+  { const w = win ? att : def; if (!w.dead && abU(w, 'swordsman') && (w.swordN || 0) < 2 && wps(w).some(c => CARDS[c].name.includes('剣')) && (win || w === def)) { w.swordN = (w.swordN || 0) + 1; w.lpBonus = (w.lpBonus || 0) + 500; w.lp += 500; log(`剣士：${lnm(w)}が「${CARDS[w.weapon].name}」を装備してバトルに勝ち、LP+500（${w.swordN}/2回目）`); } }
   UI.render();
   return win;
 }
@@ -981,6 +981,19 @@ function sanctRevealOk(u, p) {
   if (st && st < 3) return golemUpReady(u, p);
   return u.sc >= baseSC(u) && u.spc >= baseSpC(u);
 }
+/* AI：ゴーレムのステップを進めたい場面
+   ・エネミーテリトリーにいるゴーレム（LPが上がるほど生き残れる）
+   ・ステップを進めると（LP+2000）、隣の相手とのバトルに勝てるようになるゴーレム */
+function golemUpWins(g) {
+  if (!g || g.dead || g.hidden || !golemStep(g) || golemStep(g) >= 3 || scAvail(g) < 1) return false;
+  return Object.values(G.units).some(e => {
+    if (e.dead || e.hidden || e.owner === g.owner || Math.abs(e.x - g.x) + Math.abs(e.y - g.y) !== 1) return false;
+    const win = av => av >= e.lp + DP(e) && (armorTotal(e) <= 0 || Math.max(0, av - DP(e)) >= e.lp + armorTotal(e));
+    const av0 = g.lp + OP(g);
+    return !win(av0) && win(av0 + 2000);
+  });
+}
+const golemUpWanted = g => !!g && !g.dead && !g.hidden && golemStep(g) > 0 && golemStep(g) < 3 && (terr(g) === 'enemy' || golemUpWins(g));
 /* AI：混沌の鎧（LP+1500／OP・DP−1000）でヴァンパイア・ロードがバトルに勝てる（LPが増えることで生き残り、かつ相手を倒せる）見込みがあるか */
 function vampArmorWins(v) {
   if (v.cid !== 'vampire' || isAv(v)) return false;
@@ -1168,10 +1181,10 @@ const ACT = {
       await UI.cutIn('createGolem');
       if (mode === 'up') {
         const n = golemStep(target) + 1;
-        target.cid = 'golem' + n; target.lp += 2000; target.rspc = (target.rspc || 0) + 1;
+        target.cid = 'golem' + n; target.lp += 2000; target.rspc = (target.rspc || 0) + 1; if (n === 2) target.armor = (target.armor || 0) + 1000; // ステップ2になった時、装甲値1000を得る
         log(`クリエイトゴーレム：${coord(target.x, target.y)}のゴーレムがステップ${n}になった`); adaptFrom(target, payer); if (n >= 3) await spellCollect(target, p, 5); else await spellDraw(target, p, 3);
       } else {
-        const u = mkUnit(p.i, 'golem1', pos[0], pos[1]); u.armor = 2000; adaptFrom(u, payer);
+        const u = mkUnit(p.i, 'golem1', pos[0], pos[1]); u.armor = 1000; adaptFrom(u, payer);
         log(`クリエイトゴーレム：ゴーレム（ステップ1）を${coord(u.x, u.y)}に配置`); await spellDraw(u, p, 4);
       }
       p.golemRet = p.golemRet || 0;
@@ -1552,7 +1565,7 @@ const AI = {
       for (const e of us.slice().sort((x, y) => (x.u ? aiUnitVal(x.u) : 0) - (y.u ? aiUnitVal(y.u) : 0))) { sel.push(e.c); if (o.validate(sel)) return sel; }
       return o.cancellable ? null : sel;
     }
-    if (coachAI() && o.prompt === 'ステップを進めるゴーレムを選択') { const g = us.find(e => e.u && e.u.stepNow === G.turn); if (g) return [g.c]; }
+    if (coachAI() && o.prompt === 'ステップを進めるゴーレムを選択') { const g = us.find(e => e.u && e.u.stepNow === G.turn) || us.find(e => e.u && golemUpWins(e.u)) || us.find(e => e.u && golemUpWanted(e.u)); if (g) return [g.c]; }
     const ranked = aiRankCells(o, a, us);
     if (!ranked.length) return o.cancellable ? null : [cells[0]];
     const r = ranked[AI.decide(a, ranked.length)];
@@ -1565,7 +1578,7 @@ const AI = {
     if (/^⚠/.test(msg)) return btns.find(b => /いいえ|やめる|キャンセル/.test(b)) || btns[btns.length - 1];
     if (/打ち消しますか/.test(msg)) return btns[0];
     let order = btns.slice();
-    if (/^クリエイトゴーレム：どちらを行いますか/.test(msg) && coachAI() && own(a).some(u => u.stepNow === G.turn)) return btns.find(b => b === 'ステップを進める') || btns[0]; // 魔法聖域から公開したゴーレムを進める
+    if (/^クリエイトゴーレム：どちらを行いますか/.test(msg) && coachAI() && own(a).some(u => u.stepNow === G.turn || golemUpWanted(u))) return btns.find(b => b === 'ステップを進める') || btns[0]; // 魔法聖域から公開したゴーレムを進める
     if (msg === HID_Q) return HID_A[0]; // 潜伏できるキャラ（ブラッドスネーク）は必ず潜伏させる
     return order[AI.decide(a, order.length)];
   },
@@ -1762,6 +1775,7 @@ const shiftUseful = u => {
 /* ===== 選択肢の並べ替え（先頭が既定の選択） ===== */
 function aiRankCells(o, who, us) {
   if (TK_KEY[G.curSrc]) us = us.filter(e => !e.u || !tkHas(e.u, TK_KEY[G.curSrc])); // 発狂など：すでに同じ効果を持つキャラには重ねがけしない（効果は重複しない）
+  if (G.curSrc === 'stoneThrow') us = us.filter(e => e.u && e.u.owner !== who); // 投石：相手のキャラだけが対象（自分のキャラには使わない。相手がいなければ使わない＝null）
   const foe = us.filter(e => e.u && e.u.owner !== who), mine = us.filter(e => e.u && e.u.owner === who), empty = us.filter(e => !e.u);
   const byVal = (l, dir) => l.slice().sort((x, y) => dir * (aiUnitVal(y.u) - aiUnitVal(x.u)));
   let r;
@@ -1875,6 +1889,10 @@ function aiGen(state, me, F, deep) {
         }
         const ev = { t: 'play', i, cid }; if (okEv(ev)) out.push(ev);
       });
+      if (coachAI()) { // エネミーテリトリーのゴーレム／ステップを進めればバトルに勝てるゴーレムは、積極的にステップを進める
+        const k = out.find(e => e.t === 'play' && e.cid === 'createGolem');
+        if (k && own(me).some(golemUpWanted)) return { evs: [k], forced: false };
+      }
       if (coachAI()) { // 魔法聖域で守っていたゴーレムを公開したら、すぐクリエイトゴーレムでステップを進める
         const g = own(me).find(u => !u.dead && !u.hidden && u.stepNow === G.turn && golemStep(u) && golemStep(u) < 3), k = g && out.find(e => e.t === 'play' && e.cid === 'createGolem');
         if (k) return { evs: [k], forced: false };
