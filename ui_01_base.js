@@ -41,7 +41,7 @@ const RULE_NAME = { free: 'フリーデッキルール', my: 'マイデッキル
 const CARD_IDS = Object.keys(CARDS).filter(k => k !== 'avatar');
 const DECK_IDS = CARD_IDS.filter(k => !CARDS[k].token);
 const RACES = [...new Set(CARD_IDS.map(k => CARDS[k].race).filter(Boolean))];
-const KIND_ORDER = { char: 0, spell: 1, item: 2, tech: 3 };
+const KIND_ORDER = { char: 0, spell: 1, item: 2, tech: 3, curse: 4 };
 const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all', view: (() => { try { return localStorage.getItem('bg_cardView_v1') === 'sm' ? 'sm' : 'full'; } catch (e) { return 'full'; } })() };
 const B = { id: null, name: '新しいデッキ', kind: 'my', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all' } };
 const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
@@ -97,9 +97,10 @@ function showKeyword(ref) {
 }
 const ST_WORDS = { 'やけど': 'burn', 'しもやけ': 'chill', '凍傷': 'frost', '猛毒': 'venom', '毒': 'poison', '石化': 'petrify', 'まひ': 'paralyze' };
 const stTxt = s => s.replace(/「(やけど|しもやけ|凍傷|猛毒|毒|石化|まひ)」/g, (m, w) => `<button type="button" class="kw stk" data-st="${ST_WORDS[w]}">「${w}」</button>`);
-const GLOSS_WORDS = ['超魔法耐性', '魔法耐性', '焼却', '剣士'];
+const GLOSS_WORDS = ['超魔法耐性', '魔法耐性', '焼却', '剣士', '解呪'];
 const inlKw = s => s.replace(/「([^」<]{1,12})」/g, (m, w) => (!(w in ST_WORDS) && (GLOSS_WORDS.includes(w) || (KEYWORDS.includes(w) && glossBody(w).length)) ? `<button type="button" class="kw stk" data-kg="${w}">「${w}」</button>` : m)).replace(/光属性/g, '<button type="button" class="kw stk" data-kg="光属性">光属性</button>');
 function glossBody(k) { // 説明が書いてある最初のカードから「k：…」の行を集める
+  if (k === '解呪') return [CURSE_DESC];
   for (const id in CARDS) { const ls = CARDS[id].txt.filter(t => t.startsWith(k + '：') || t.startsWith(k + '（')).map(t => t.slice(t.indexOf('：') + 1)); if (ls.length) return ls; }
   return [];
 }
@@ -112,10 +113,10 @@ function showGloss(k) {
 const chipH = (cls, label, v) => `<span class="chip ${cls}">${label} ${v}</span>`;
 function cardHTML(cid, o = {}) {
   const c = CARDS[cid];
-  let type = c.kind === 'char' || c.kind === 'avatar' ? `${c.cat}／${c.race || '—'}${c.kind === 'char' && charAttrs(cid).length ? '／' + charAttrs(cid).join('・') + '属性' : ''}` : c.kind === 'spell' ? `スペル${c.equip ? '／装備魔法' : ''}${c.attr ? '／' + c.attr + '属性' : ''}${c.wide ? '／超範囲' : ''}` : c.kind === 'item' ? (c.weapon ? 'アイテム（武器）' : 'アイテム') : (c.token ? 'テクニック（奥義）' : 'テクニック');
+  let type = c.kind === 'char' || c.kind === 'avatar' ? `${c.cat}／${c.race || '—'}${c.kind === 'char' && charAttrs(cid).length ? '／' + charAttrs(cid).join('・') + '属性' : ''}` : c.kind === 'spell' ? `スペル${c.equip ? '／装備魔法' : ''}${c.attr ? '／' + c.attr + '属性' : ''}${c.wide ? '／超範囲' : ''}` : c.kind === 'item' ? (c.weapon ? 'アイテム（武器）' : 'アイテム') : (c.kind === 'curse' ? '呪い' : c.token ? 'テクニック（奥義）' : 'テクニック');
   let stats = '';
   if (c.kind === 'char' || c.kind === 'avatar') stats = chipH('lp', 'LP', c.lp) + chipH('op', 'OP', c.op) + chipH('dp', 'DP', c.dp) + chipH('sc', 'SC', c.sc) + chipH('spc', 'SpC', c.spc) + (c.rspc ? chipH('spc', '耐性SpC', c.rspc) : '');
-  else if (c.cost) stats = chipH('cost', '消費', c.cost);
+  else if (c.cost) stats = chipH('cost', c.kind === 'curse' ? '解呪' : '消費', c.cost);
   if (c.kind === 'item' && c.sell != null) stats += chipH('sell', '売値', c.sell === 0 && !c.noSell ? 0 : c.sell);
   let text = '';
   if (c.cond) text += `<div class="c-cond"><b>発動条件</b> ${esc(c.cond)}</div>`;
@@ -126,7 +127,7 @@ function cardHTML(cid, o = {}) {
 const ATTRS = ['火', '水', '風', '土', '雷', '雪', '光', '闇'].filter(a => CARD_IDS.some(id => cardAttrs(id).includes(a))).concat([...new Set(CARD_IDS.flatMap(id => cardAttrs(id)))].filter(a => !['火', '水', '風', '土', '雷', '雪', '光', '闇'].includes(a)));
 function filterBar(f, scope, lockOwn) {
   const sel = (key, opts) => `<select data-sel="${scope}.${key}">${opts.map(([v, l]) => `<option value="${v}" ${f[key] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}${lockOwn ? '<select disabled title="マイデッキは所持中のカードだけで組みます"><option>所持中のカードのみ</option></select>' : sel('own', [['all', 'すべてのカード'], ['own', '所持中のカードのみ']])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
+  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック'], ['curse', '呪い']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}${lockOwn ? '<select disabled title="マイデッキは所持中のカードだけで組みます"><option>所持中のカードのみ</option></select>' : sel('own', [['all', 'すべてのカード'], ['own', '所持中のカードのみ']])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
 }
 
 

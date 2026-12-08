@@ -5,8 +5,9 @@
 const BEGC = (() => {
   const PKEY = 'bgBeginner_v1', RKEY = 'bgResume_v1', PREV = 'bgBackup_prev';
   const ST = () => (typeof Store !== 'undefined' ? Store : null);
-  const defProg = () => ({ v: 1, lessons: {}, stages: {}, hints: {}, guides: {}, unlocked: ['p_oudo', 'p_gob'], verbosity: 'mid', assist: false, updated: 0 });
-  const normProg = p => { const d = defProg(); if (!p || typeof p !== 'object') return d; const o = { ...d, ...p }; for (const k of ['lessons', 'stages', 'hints', 'guides']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; if (!Array.isArray(o.unlocked)) o.unlocked = d.unlocked; for (const x of d.unlocked) if (!o.unlocked.includes(x)) o.unlocked.push(x); if (!['full', 'mid', 'min', 'off'].includes(o.verbosity)) o.verbosity = 'mid'; o.assist = !!o.assist; return o; };
+  const defProg = () => ({ v: 1, lessons: {}, stages: {}, hints: {}, guides: {}, unlocked: ['p_oudo'], verbosity: 'mid', assist: false, updated: 0, qo: 1 });
+  const normProg = p => { const d = defProg(); if (!p || typeof p !== 'object') return d; const o = { ...d, ...p }; if (!p.qo) { o.qo = 1; if (o.stages && typeof o.stages === 'object') { const a = o.stages.S2, b = o.stages.S3; o.stages = { ...o.stages }; delete o.stages.S2; delete o.stages.S3; if (b) o.stages.S2 = b; if (a) o.stages.S3 = a; } } // クエストS2とS3を入れ替えたので、古い保存データの記録も入れ替える（1回だけ）
+   for (const k of ['lessons', 'stages', 'hints', 'guides']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; if (!Array.isArray(o.unlocked)) o.unlocked = d.unlocked; for (const x of d.unlocked) if (!o.unlocked.includes(x)) o.unlocked.push(x); if (!['full', 'mid', 'min', 'off'].includes(o.verbosity)) o.verbosity = 'mid'; o.assist = !!o.assist; return o; };
   const loadProg = () => normProg(ST() && ST().getJSON(PKEY, null));
   const saveProg = p => { p.updated = Date.now(); return !!(ST() && ST().setJSON(PKEY, p)); };
 

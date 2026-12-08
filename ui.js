@@ -41,7 +41,7 @@ const RULE_NAME = { free: 'フリーデッキルール', my: 'マイデッキル
 const CARD_IDS = Object.keys(CARDS).filter(k => k !== 'avatar');
 const DECK_IDS = CARD_IDS.filter(k => !CARDS[k].token);
 const RACES = [...new Set(CARD_IDS.map(k => CARDS[k].race).filter(Boolean))];
-const KIND_ORDER = { char: 0, spell: 1, item: 2, tech: 3 };
+const KIND_ORDER = { char: 0, spell: 1, item: 2, tech: 3, curse: 4 };
 const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all', view: (() => { try { return localStorage.getItem('bg_cardView_v1') === 'sm' ? 'sm' : 'full'; } catch (e) { return 'full'; } })() };
 const B = { id: null, name: '新しいデッキ', kind: 'my', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all' } };
 const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
@@ -97,9 +97,10 @@ function showKeyword(ref) {
 }
 const ST_WORDS = { 'やけど': 'burn', 'しもやけ': 'chill', '凍傷': 'frost', '猛毒': 'venom', '毒': 'poison', '石化': 'petrify', 'まひ': 'paralyze' };
 const stTxt = s => s.replace(/「(やけど|しもやけ|凍傷|猛毒|毒|石化|まひ)」/g, (m, w) => `<button type="button" class="kw stk" data-st="${ST_WORDS[w]}">「${w}」</button>`);
-const GLOSS_WORDS = ['超魔法耐性', '魔法耐性', '焼却', '剣士'];
+const GLOSS_WORDS = ['超魔法耐性', '魔法耐性', '焼却', '剣士', '解呪'];
 const inlKw = s => s.replace(/「([^」<]{1,12})」/g, (m, w) => (!(w in ST_WORDS) && (GLOSS_WORDS.includes(w) || (KEYWORDS.includes(w) && glossBody(w).length)) ? `<button type="button" class="kw stk" data-kg="${w}">「${w}」</button>` : m)).replace(/光属性/g, '<button type="button" class="kw stk" data-kg="光属性">光属性</button>');
 function glossBody(k) { // 説明が書いてある最初のカードから「k：…」の行を集める
+  if (k === '解呪') return [CURSE_DESC];
   for (const id in CARDS) { const ls = CARDS[id].txt.filter(t => t.startsWith(k + '：') || t.startsWith(k + '（')).map(t => t.slice(t.indexOf('：') + 1)); if (ls.length) return ls; }
   return [];
 }
@@ -112,10 +113,10 @@ function showGloss(k) {
 const chipH = (cls, label, v) => `<span class="chip ${cls}">${label} ${v}</span>`;
 function cardHTML(cid, o = {}) {
   const c = CARDS[cid];
-  let type = c.kind === 'char' || c.kind === 'avatar' ? `${c.cat}／${c.race || '—'}${c.kind === 'char' && charAttrs(cid).length ? '／' + charAttrs(cid).join('・') + '属性' : ''}` : c.kind === 'spell' ? `スペル${c.equip ? '／装備魔法' : ''}${c.attr ? '／' + c.attr + '属性' : ''}${c.wide ? '／超範囲' : ''}` : c.kind === 'item' ? (c.weapon ? 'アイテム（武器）' : 'アイテム') : (c.token ? 'テクニック（奥義）' : 'テクニック');
+  let type = c.kind === 'char' || c.kind === 'avatar' ? `${c.cat}／${c.race || '—'}${c.kind === 'char' && charAttrs(cid).length ? '／' + charAttrs(cid).join('・') + '属性' : ''}` : c.kind === 'spell' ? `スペル${c.equip ? '／装備魔法' : ''}${c.attr ? '／' + c.attr + '属性' : ''}${c.wide ? '／超範囲' : ''}` : c.kind === 'item' ? (c.weapon ? 'アイテム（武器）' : 'アイテム') : (c.kind === 'curse' ? '呪い' : c.token ? 'テクニック（奥義）' : 'テクニック');
   let stats = '';
   if (c.kind === 'char' || c.kind === 'avatar') stats = chipH('lp', 'LP', c.lp) + chipH('op', 'OP', c.op) + chipH('dp', 'DP', c.dp) + chipH('sc', 'SC', c.sc) + chipH('spc', 'SpC', c.spc) + (c.rspc ? chipH('spc', '耐性SpC', c.rspc) : '');
-  else if (c.cost) stats = chipH('cost', '消費', c.cost);
+  else if (c.cost) stats = chipH('cost', c.kind === 'curse' ? '解呪' : '消費', c.cost);
   if (c.kind === 'item' && c.sell != null) stats += chipH('sell', '売値', c.sell === 0 && !c.noSell ? 0 : c.sell);
   let text = '';
   if (c.cond) text += `<div class="c-cond"><b>発動条件</b> ${esc(c.cond)}</div>`;
@@ -126,7 +127,7 @@ function cardHTML(cid, o = {}) {
 const ATTRS = ['火', '水', '風', '土', '雷', '雪', '光', '闇'].filter(a => CARD_IDS.some(id => cardAttrs(id).includes(a))).concat([...new Set(CARD_IDS.flatMap(id => cardAttrs(id)))].filter(a => !['火', '水', '風', '土', '雷', '雪', '光', '闇'].includes(a)));
 function filterBar(f, scope, lockOwn) {
   const sel = (key, opts) => `<select data-sel="${scope}.${key}">${opts.map(([v, l]) => `<option value="${v}" ${f[key] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}${lockOwn ? '<select disabled title="マイデッキは所持中のカードだけで組みます"><option>所持中のカードのみ</option></select>' : sel('own', [['all', 'すべてのカード'], ['own', '所持中のカードのみ']])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
+  return `<div class="bar">${sel('kind', [['all', 'すべての種類'], ['char', 'キャラクター'], ['spell', 'スペル'], ['item', 'アイテム'], ['tech', 'テクニック'], ['curse', '呪い']])}${sel('rank', [['all', 'すべてのランク'], ['1', 'ランク1'], ['2', 'ランク2'], ['3', 'ランク3']])}${sel('race', [['all', 'すべての種族'], ...RACES.map(r => [r, r])])}${sel('attr', [['all', 'すべての属性'], ...ATTRS.map(a => [a, a + '属性'])])}${lockOwn ? '<select disabled title="マイデッキは所持中のカードだけで組みます"><option>所持中のカードのみ</option></select>' : sel('own', [['all', 'すべてのカード'], ['own', '所持中のカードのみ']])}<input type="search" placeholder="名前・能力で検索" value="${esc(f.q)}" data-in="${scope}.q"></div>`;
 }
 
 
@@ -475,7 +476,7 @@ function renderBattle() {
   let selp = '';
   if (UI.selHand != null && p.hand[UI.selHand] && !UI.pk && !pcv) {
     const cid = p.hand[UI.selHand];
-    selp = `<div class="panel selinfo">${cardHTML(cid, { cls: 'full' })}<div class="bar"><button class="btn main" data-act="play" ${G.phase === 'main' && !UI.busy && mineTurn ? '' : 'disabled'}>使用 / 配置</button>${sellOf(cid) != null ? `<button class="btn" data-act="sell" ${G.phase === 'main' && !UI.busy && mineTurn && !p.sellUsed && !(G.opt && G.opt.noShop) ? '' : 'disabled'}>売る（+${sellOf(cid)}）${p.sellUsed ? '※今ターン売却済み' : ''}</button>` : ''}<span class="note">${!mineTurn ? '相手のターンです' : G.phase === 'main' ? '' : 'メインステップのみ使用可'}</span></div></div>`;
+    selp = `<div class="panel selinfo">${cardHTML(cid, { cls: 'full' })}<div class="bar"><button class="btn main" data-act="play" ${G.phase === 'main' && !UI.busy && mineTurn ? '' : 'disabled'}>${CARDS[cid].kind === 'curse' ? '解呪' : '使用 / 配置'}</button>${sellOf(cid) != null ? `<button class="btn" data-act="sell" ${G.phase === 'main' && !UI.busy && mineTurn && !p.sellUsed && !(G.opt && G.opt.noShop) ? '' : 'disabled'}>売る（+${sellOf(cid)}）${p.sellUsed ? '※今ターン売却済み' : ''}</button>` : ''}<span class="note">${!mineTurn ? '相手のターンです' : G.phase === 'main' ? '' : 'メインステップのみ使用可'}</span></div></div>`;
   } else if (UI.sel && G.units[UI.sel] && !UI.pk) { const su = G.units[UI.sel], sc = CARDS[su.cid]; selp = MOB() ? `<div class="panel strip"><b class="serif">${esc(sc.name.replace(/（.*）/, ''))}</b><span class="badge">${coord(su.x, su.y)}</span><span class="st-LP">LP${su.lp}</span><span class="st-OP">OP${OP(su)}</span><span class="st-DP">DP${DP(su)}</span><span class="st-SC">SC${su.sc}</span><span class="st-SpC">SpC${su.spc}</span>${statusList(su).map(k => STATUS_ICON[k]).join('')}${su.acted ? '<span class="note">行動済</span>' : ''}<button class="btn sm" data-act="udetail" data-uid="${su.uid}">詳細</button></div>` : `<div class="panel selinfo">${unitDetail(su)}</div>`; }
   if (UI.sel && G.units[UI.sel] && !UI.pk && !UI.selHand) { const su = G.units[UI.sel]; if (su.owner === VW()) selp += unitActions(su, G.phase === 'main' && !UI.busy && mineTurn); }
   $('#app').innerHTML = `<div class="turnbar"><span class="badge serif">ターン${G.turn}　${ap.name}（${ap.count}ターン目）${ONL ? (mineTurn ? '【あなたの番】' : (ONL.ai ? '【AIの番】' : '【相手の番】')) : ''}</span><span class="badge phasebadge">${phaseName}</span>
@@ -518,7 +519,7 @@ function pcEnhance() {
   const p = G.players[VW()], cid = p.hand[UI.selHand], sel = document.querySelector('.hcard.sel'); if (!cid || !sel) return;
   const mt = !ONL || G.active === ONL.me, okm = G.phase === 'main' && !UI.busy && mt;
   const d = document.createElement('div'); d.className = 'hpop';
-  d.innerHTML = `<button class="btn main" data-act="play" ${okm ? '' : 'disabled'}>使用 / 配置</button>${sellOf(cid) != null ? `<button class="btn" data-act="sell" ${okm && !p.sellUsed && !(G.opt && G.opt.noShop) ? '' : 'disabled'}>売る（+${sellOf(cid)}）</button>` : ''}<span class="note">${!mt ? '相手のターンです' : G.phase === 'main' ? 'ダブルクリックでも使用' : 'メインステップのみ使用可'}</span>`;
+  d.innerHTML = `<button class="btn main" data-act="play" ${okm ? '' : 'disabled'}>${CARDS[cid].kind === 'curse' ? '解呪' : '使用 / 配置'}</button>${sellOf(cid) != null ? `<button class="btn" data-act="sell" ${okm && !p.sellUsed && !(G.opt && G.opt.noShop) ? '' : 'disabled'}>売る（+${sellOf(cid)}）</button>` : ''}<span class="note">${!mt ? '相手のターンです' : G.phase === 'main' ? 'ダブルクリックでも使用' : 'メインステップのみ使用可'}</span>`;
   document.body.appendChild(d);
   const r = sel.getBoundingClientRect(); d.style.left = Math.max(8, Math.min(r.left, window.innerWidth - d.offsetWidth - 8)) + 'px'; const hpn = document.querySelector('.handp'); d.style.bottom = (window.innerHeight - (hpn ? hpn.getBoundingClientRect().top : r.top) + 6) + 'px';
 }
@@ -612,7 +613,7 @@ function showHandSheet(i) {
   const p = G.players[VW()], cid = p.hand[i]; if (!cid) return;
   const mineTurn = !ONL || G.active === ONL.me, can = G.phase === 'main' && !UI.busy && mineTurn;
   const el = $('#modal');
-  el.innerHTML = `<div class="mbox"><div style="display:flex;justify-content:center">${cardHTML(cid, { cls: 'full lg' })}</div><div class="bar" style="justify-content:center"><button class="btn main" data-act="sheetPlay" data-i="${i}" ${can ? '' : 'disabled'}>使用 / 配置</button>${sellOf(cid) != null ? `<button class="btn" data-act="sheetSell" data-i="${i}" ${can && !p.sellUsed ? '' : 'disabled'}>売る（+${sellOf(cid)}）</button>` : ''}<button class="btn" data-act="closeModal">閉じる</button></div>${can ? '' : `<div class="note" style="text-align:center">${!mineTurn ? '相手のターンです' : 'メインステップのみ使用できます'}</div>`}</div>`;
+  el.innerHTML = `<div class="mbox"><div style="display:flex;justify-content:center">${cardHTML(cid, { cls: 'full lg' })}</div><div class="bar" style="justify-content:center"><button class="btn main" data-act="sheetPlay" data-i="${i}" ${can ? '' : 'disabled'}>${CARDS[cid].kind === 'curse' ? '解呪' : '使用 / 配置'}</button>${sellOf(cid) != null ? `<button class="btn" data-act="sheetSell" data-i="${i}" ${can && !p.sellUsed ? '' : 'disabled'}>売る（+${sellOf(cid)}）</button>` : ''}<button class="btn" data-act="closeModal">閉じる</button></div>${can ? '' : `<div class="note" style="text-align:center">${!mineTurn ? '相手のターンです' : 'メインステップのみ使用できます'}</div>`}</div>`;
   el.style.display = 'flex';
 }
 function showFoeR2(tab) { // 相手のカード情報：「R2カード」（デッキのキャラ以外のランク2）と「手札の奥義」を分けて見る
@@ -1139,7 +1140,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   let prog = BEGC.loadProg(), BUI = { restore: null, code: '', msg: '', sel: {}, q: null, l: null };
   const LART = { L1: 'signpost', L2: 'rookieAdv', L3: 'vetAdv', L4: 'normalGob', L5: 'rookieMage', L6: 'fireball', L7: 'avatar', L8: 'swordFine', L9: 'shopTicket', L10: 'tkFrenzy' };   // レッスンのイラスト（既存のカード絵）
   const lessonOpen = i => i === 0 || !!prog.lessons[BEG_LESSONS[i].id] || !!prog.lessons[BEG_LESSONS[i - 1].id];
-  const QART = { S1: 'rookieAdv', S2: 'normalGob', S3: 'staminaPotion', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
+  const QART = { S1: 'rookieAdv', S2: 'staminaPotion', S3: 'normalGob', S4: 'stormEagle' };   // クエストのイラスト（既存のカード絵）。S5は絵なし
   const saveP = () => { if (!BEGC.saveProg(prog)) UI.toast('⚠ 進行状況を保存できませんでした'); };
   const wrap = (o, k, fn) => { const f = o[k]; o[k] = function (...a) { return fn.call(this, f, ...a); }; };
   const findDeck = id => BEG_DECKS[id] || allDecks().find(d => d.id === id);
@@ -1187,7 +1188,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       ${op ? '' : '<div class="note">前のクエストをクリアすると挑戦できます。</div>'}
       <div class="bar"><button class="btn ${c ? '' : 'main'}" data-beg="stage" data-id="${s.id}" ${op && !lock ? '' : 'disabled'}>${c ? 'もう一度' : '開始'}</button></div></div>`;
     }
-    h += `<h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${prog.unlocked.includes('p_wild') ? '' : '<p class="note">🔒 ワイルドデッキは、ステージS3をクリアすると開放されます。</p>'}`;
+    h += `<h3>デッキの特徴と戦い方</h3>${decksOpen().map(id => { const g = BEG_DECK_GUIDE[id]; return g ? `<details class="panel"><summary><b>${esc(g.title)}</b></summary><p>${esc(g.feat)}</p><ol>${g.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol><p><b>切り札：</b>${esc(g.trump)}</p><p class="note">⚠ ${esc(g.care)}</p></details>` : ''; }).join('')}${[['p_gob', 'ゴブリンデッキ'], ['p_wild', 'ワイルドデッキ']].filter(([id]) => !prog.unlocked.includes(id)).map(([id, nm]) => { const st = BEG_STAGES.find(x => x.unlock === id); return st ? `<p class="note">🔒 ${nm}は、ステージ${st.id}をクリアすると開放されます。</p>` : ''; }).join('')}`;
     return h;
   }
   window.questHTML = questHTML;

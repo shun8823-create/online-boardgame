@@ -152,12 +152,13 @@ const BEG_LESSONS = [
 /* ---- 入門対戦（ステージ） ----
    me：自分のデッキ（null＝選べる）、ai：AIのデッキ。shop：ショップを使えるか。unlock：勝利で開放するデッキ */
 /* 入門対戦専用の相手デッキ（デッキ一覧には出ません）。王道デッキから、レッドドラゴン→ベテラン魔法使い（3枚目）、黄金の体→上等な剣（3枚目）に変更 */
-const BEG_DECKS = { b_first: { id: 'b_first', name: 'はじめのデッキ', preset: true, list: { rookieAdv: 1, rookieMage: 2, vetAdv: 3, vetMage: 3, elfMage: 1, dwarf: 2, signpost: 3, fireball: 3, sandWall: 2, freezeWind: 2, shiftForm: 1, teleport: 1, swordFine: 3, stoneThrow: 3 } } };
+const BEG_DECKS = { b_first: { id: 'b_first', name: 'はじめのデッキ', preset: true, list: { rookieAdv: 1, rookieMage: 2, vetAdv: 3, vetMage: 3, elfMage: 1, dwarf: 2, signpost: 3, fireball: 3, sandWall: 2, freezeWind: 2, shiftForm: 1, teleport: 1, swordFine: 3, stoneThrow: 3 } },
+  b_kobold: { id: 'b_kobold', name: 'コボルト混成デッキ', preset: true, list: { koboldWarrior: 3, slime: 2, gobWiz: 3, cockatrice: 1, troll: 3, teleport: 1, fireball: 2, chaosHand: 2, chaosBind: 3, signpost: 3, staminaPotion: 1, hyperPotion: 1, chaosArmor: 2, stoneThrow: 3 } } };
 const BEG_STAGES = [
   { id: 'S1', title: 'はじめての対戦', me: 'p_oudo', ai: 'b_first', shop: false, hints: true, unlock: null, intro: '王道デッキで、基本の型「魔法で削って、剣で仕留める」を試しましょう。危険な時は案内が知らせます。ショップはまだ使いません。' },
-  { id: 'S2', title: 'ゴブリンで押す', me: 'p_gob', ai: 'p_oudo', shop: false, hints: true, unlock: null, intro: 'ゴブリンデッキです。連鎖配置で数をそろえ、パレード・突撃司令で押しましょう。' },
-  { id: 'S3', title: 'ショップを使う', me: null, ai: 'p_gob', shop: true, hints: true, unlock: 'p_wild', intro: 'ここからショップが使えます。勝つとワイルドデッキが開放されます。' },
-  { id: 'S4', title: 'ワイルドと戦う', me: null, ai: 'p_wild', shop: true, hints: true, unlock: null, intro: '相手はワイルドデッキ。速い相手には、アバターの守りが大切です。' },
+  { id: 'S2', title: 'ショップを使う', me: null, ai: 'b_kobold', shop: true, hints: true, unlock: null, intro: 'ここからショップが使えます。相手はコボルトやトロールに、呪いのカードを混ぜてくるデッキです。' },
+  { id: 'S3', title: 'ゴブリンの襲来', me: 'p_oudo', ai: 'p_gob', shop: false, hints: true, unlock: 'p_gob', intro: 'ゴブリンが群れで襲ってきます。数で押してくる相手には、魔法でまとめて削るのが有効です。勝つとゴブリンデッキが開放されます。' },
+  { id: 'S4', title: '獰猛なる狩人', me: null, ai: 'p_wild', shop: true, hints: true, unlock: 'p_wild', intro: '相手はワイルドデッキ。速い相手には、アバターの守りが大切です。勝つとワイルドデッキが開放されます。' },
 ];
 
 /* ---- ヒント（初めて起きた時に1回だけ） ---- */

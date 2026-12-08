@@ -382,7 +382,7 @@ async function onEntered(u, from) {
   if (u.dead || G.over != null) return;
   if (instinctActive(p) && !u.instinctGot && (terr(u) === 'enemy' || terr(u) === 'border') && !(from && terrOfRow(rowOf(u.owner, from.y)) === terr(u))) { u.instinctGot = true; u.lpBonus = (u.lpBonus || 0) + 1000; u.lp += 1000; log(`本能解放：${lnm(u)}のLP+1000（ステータス上昇）`); } // 1体につき1度だけ。上昇したLPはその後も残る
   for (const c of U()) {
-    if (c.owner !== u.owner && !c.hidden && abU(c, 'petrify') && !isAv(u) && c.x === u.x && c.y + fwd(c.owner) === u.y) addStatus(u, 'petrify');
+    if (c.owner !== u.owner && !c.hidden && abU(c, 'petrify') && !c.petrifyUsed && !isAv(u) && c.x === u.x && c.y + fwd(c.owner) === u.y) { c.petrifyUsed = true; addStatus(u, 'petrify'); log(`${lnm(c)}の石化の効果を使った（ゲーム中1度だけ）`); }
   }
   checkAuras();
   if (u.dead || G.over != null) return;
@@ -584,7 +584,7 @@ async function lightUndead(u, why, spCost) { // 光属性：アンデットのLP
   log(`光属性：${why}アンデットの${lnm(u)}のLPのステータスが2000下がる`); UI.toast(`光属性：${lnm(u)}のLPのステータスが2000下がる`);
   u.lpBonus = (u.lpBonus || 0) - 2000; damage(u, 2000, { hit: true, pierce: true });
 }
-const spListed = cid => parseInt(String(CARDS[cid].cost).replace(/\D/g, ''), 10) || 0; // カードに記載された消費SpC
+const spListed = cid => { const m = /SpC(\d+)/.exec(String(CARDS[cid].cost)); return m ? +m[1] : (parseInt(String(CARDS[cid].cost).replace(/\D/g, ''), 10) || 0); }; // カードに記載された消費SpC
 async function resist(t, cost, caster, opts = {}) {
   if (isLightSp(G.curSpell)) await lightUndead(t, '光属性のスペルの対象にとられた', spListed(G.curSpell));
   if (t.dead) return true;
@@ -722,8 +722,9 @@ async function spellCollect(u, p, need) { // スペルコレクト：サイコ�
 }
 async function etb(u, p, stealth) {
   // 盤に出て効果が発動するキャラクターは、効果発動のカットインを入れる（非公開の置き方では出さない）
-  if (!stealth && UI.abilityCut && (abU(u, 'kingEtb') || abU(u, 'witchEtb') || (abU(u, 'elemWater') && waterCount(p.deckList) >= 15) || abU(u, 'wizDice') || abU(u, 'seaEtb') ||
+  if (!stealth && UI.abilityCut && (abU(u, 'kingEtb') || abU(u, 'witchEtb') || (abU(u, 'elemWater') && waterCount(p.deckList) >= 15) || abU(u, 'wizDice') || abU(u, 'seaEtb') || abU(u, 'koboldEtb') ||
     (u.cid === 'normalGob' && p.hand.some(h => CARDS[h].kind === 'char' && CARDS[h].race === 'ゴブリン' && CARDS[h].rank === CARDS[u.cid].rank)))) await UI.abilityCut(u);
+  if (abU(u, 'koboldEtb')) { p.coins++; if (!stealth) log(`${lnm(u)}：盤に出たため、${p.name}の貨幣ゲージ+1（${p.coins}）`); } // コボルトの戦士
   if (abU(u, 'kingEtb')) {
     const n = 1 + Math.floor((u.sacSum || 0) / 3000);
     for (let k = 0; k < n; k++) {
@@ -1193,6 +1194,29 @@ const ACT = {
       }
       return true;
     } },
+  /* 呪い：「解呪」。アバターか光属性のキャラクターがカード記載のSpC（足りなければSC）を支払うと、デッキ外へ送り、1枚引く */
+  awe: {
+    can: p => (own(p.i).some(u => curseCaster(u) && canPayAmt(u, spListed('awe'))) ? null : '解呪できません（アバターか光属性のキャラクターが、SpC' + spListed('awe') + 'を支払う必要があります）'),
+    async run(p, cid) {
+      if (!AI.is(p.i) && (await UI.ask(`【解呪】\n${CURSE_DESC}\n\n「${CARDS[cid].name}」を解呪しますか？（SpC${spListed(cid)}を支払います）`, ['解呪する', 'やめる'], p.i)) !== '解呪する') return false;
+      const u = await payCost(p, spListed(cid), curseCaster); if (!u) return false;
+      await UI.cutIn(cid); // 解呪した呪いのカードの演出（カードを使う時と同じ）
+      log(`解呪：${lnm(u)}がSpC${spListed(cid)}を支払い、「${CARDS[cid].name}」を解呪した（デッキ外へ）`); UI.toast(`解呪：${CARDS[cid].name}`);
+      draw(p, 1); log(`${p.name}：解呪したため、カードを1枚引いた`);
+      return 'kept';
+    } },
+  /* 混沌の呪縛：消費SpC2 SC2（モンスターが唱えるなら SpC1 SC1）。相手のデッキに「畏怖」を3枚加えてシャッフル */
+  chaosBind: {
+    can: p => (own(p.i).some(u => bindNeed(u) && bindOk(u)) ? null : 'SpCとSCを両方支払えるキャラクター／アバターがいません（SpC2・SC2。モンスターとアバターはSpC1・SC1）'),
+    async run(p, cid) {
+      const cands = own(p.i).filter(u => bindNeed(u) && bindOk(u));
+      const r = await UI.pickBoard({ who: p.i, prompt: '混沌の呪縛：SpCとSCを消費するキャラクターを選択（モンスター・アバターはSpC1・SC1、それ以外はSpC2・SC2）', cells: cands.map(c => [c.x, c.y]), kind: 'pay', cancellable: true }); if (!r) return false;
+      const u = at(r[0][0], r[0][1]), n = bindNeed(u); u.spc -= n; spendSC(u, n);
+      await UI.cutIn('chaosBind'); const o = G.players[1 - p.i];
+      for (let k = 0; k < 3; k++) o.deck.push('awe'); o.deck = shuffle(o.deck);
+      log(`混沌の呪縛：${lnm(u)}がSpC${n}・SC${n}を消費し、${o.name}のデッキに「畏怖」を3枚加えてシャッフルした`);
+      return true;
+    } },
   thornTrap: { can: p => (trapCells(p).length ? null : '設置できるマスがありません'), async run(p) {
     const cells = trapCells(p);
     const hid = (await UI.ask(HID_Q, HID_A)) === HID_A[0];
@@ -1367,6 +1391,10 @@ const ACT = {
     const u = await payTech(p, mine(p).filter(fsPayable), '闘争心をつけるキャラクターを選択（SCを1消費。ランク3は3消費）', fsCost); if (!u) return false;
     await UI.cutIn('fightSpirit'); u.attach.push({ cid: 'fightSpirit', since: p.count + 1 }); log(`${lnm(u)}に闘争心`); return 'kept'; } },
 };
+const CURSE_DESC = '手札にある呪いのカードを、メインステップ中ならいつでも取り除けます。カードに記載のSpC（足りなければSC）を、アバターか光属性のキャラクターが支払うと、そのカードはデッキ外に送られ、さらにカードを1枚引きます。解呪しないままターンを終えると、サイコロを振り、カードに記載の数以下なら山札に戻されてシャッフル、そうでなければ墓地に置かれます。';
+const curseCaster = u => !u.hidden && !u.dead && (isAv(u) || unitAttrs(u).includes('光')); // 解呪のSpC／SCを支払えるのは、アバターか光属性のキャラクターだけ
+const bindNeed = u => (isAv(u) || CARDS[u.cid].cat === 'モンスター' ? 1 : 2); // 混沌の呪縛：モンスターとアバターはSpC1・SC1、それ以外はSpC2・SC2
+const bindOk = u => !u.hidden && !u.dead && u.st.petrify == null && u.spc >= bindNeed(u) && scAvail(u) >= bindNeed(u);
 async function playHand(idx) {
   const p = cur();
   if (G.phase !== 'main' || G.over != null) return;
@@ -1524,6 +1552,13 @@ async function endTurn() {
       // 通常のSpCが優先して回復し、通常のSpCが最大になっている場合のみ、余った分が魔法耐性用SpCの回復に回る
       if (baseRSpC(u) > 0) u.rspc = Math.max(u.rspc || 0, Math.min(baseRSpC(u), (u.rspc || 0) + (pts - use))); }
   }
+  for (const cid of [...p.hand]) { // 呪い：解呪しないままターン終了した時、サイコロ。curseDie以下なら山札に戻してシャッフル、そうでなければ墓地へ
+    const cc = CARDS[cid]; if (cc.kind !== 'curse') continue;
+    const d = rollD6(), n = cc.curseDie; p.hand.splice(p.hand.indexOf(cid), 1);
+    UI.toast(`🎲 ${cc.name}：${d}（1d${n}以下で山札へ）`);
+    if (d <= n) { p.deck.push(cid); p.deck = shuffle(p.deck); log(`${cc.name}：解呪されずターン終了。サイコロ${d}（1d${n}以下）→ ${p.name}の山札に戻り、シャッフルされた`); }
+    else { p.grave.push(cid); log(`${cc.name}：解呪されずターン終了。サイコロ${d}（1d${n}以下ではない）→ 墓地に置かれた`); }
+  }
   if (!(p.i === 0 && p.count === 1)) { p.coins++; log(`${p.name}：ターン終了で貨幣ゲージ+1（${p.coins}）`); }
   await startTurn(1 - p.i);
   return true;
@@ -1611,7 +1646,7 @@ const AI = {
 
 /* ===== 評価 ===== */
 const AIW_AB = { flight: 0.7, magicResist: 0.5, superResist: 0.9, regen: 0.5, superRegen: 0.9, haste: 0.6, twoActions: 0.5, assassin: 0.5, assassinate: 0.6, ambush: 0.4, counter: 0.5, petrify: 0.7, poisonTouch: 0.4, swordsman: 0.4, heroDiag: 0.3, omni: 0.3, knightCmd: 0.6, backBattle: 0.3, stealth: 0.3, berserk: -0.2, archer: 0.4, scout: 0.3, priest: 0.3, healA: 0.3, sacrifice: -0.2, wizDice: 0.3, witchEtb: 0.4, witchChill: 0.4, elemWater: 0.3, seaHand: 0.3, kingEtb: 0.3, burnAct: 0.5, moonReset: 0.4, crabGuard: 0.4, throw: 0.4, aquatic: 0.1 };
-const aiHandVal = cid => { const c = CARDS[cid]; if (!c) return 0.3; if (cid === 'shopTicket') return 0; if (c.kind === 'char') return 1 + (c.rank || 1) * 0.35; if (c.kind === 'item') return 0.9 + (c.sell || 0) * 0.08; if (c.kind === 'tech') return 0.6; return 0.8 + ((c.rank || 1) - 1) * 0.3; };
+const aiHandVal = cid => { const c = CARDS[cid]; if (!c) return 0.3; if (cid === 'shopTicket') return 0; if (c.kind === 'char') return 1 + (c.rank || 1) * 0.35; if (c.kind === 'item') return 0.9 + (c.sell || 0) * 0.08; if (c.kind === 'tech') return 0.6; if (c.kind === 'curse') return -0.6; /* 呪いは手札にあると損（解呪しないと山札や墓地へ戻る） */ return 0.8 + ((c.rank || 1) - 1) * 0.3; };
 const aiLp = u => Math.max(u.lp, baseLP(u)); // ターン終了時に回復するので、回復後のLPで強さを見る
 function aiUnitVal(u) {
   const c = CARDS[u.cid]; if (isAv(u)) return 0;
@@ -1639,6 +1674,7 @@ function aiSideScore(s) {
   /* 手札：多すぎる手札は（出せる数に限りがあるので）価値が逓減する */
   const hv = p.hand.filter(c => c !== 'shopTicket').map(aiHandVal).sort((a, b) => b - a);
   hv.forEach((x, i) => { v += x * 0.55 * (i < 5 ? 1 : 0.5); });
+  v -= 0.5 * p.deck.filter(c => CARDS[c].kind === 'curse').length; // 山札に呪いが混ざっていると、引いた時に損（混沌の呪縛を相手に使うほど得）
   /* 貨幣・購入権利：貨幣は使い道（購入）が限られるので、たまりすぎると価値が下がる。購入権利は「買いたい物が買える」時だけ価値がある */
   const lapF = G.lap ? 0.5 : 1, rights = p.hand.filter(c => c === 'shopTicket').length + (p.freeBuy > 0 ? 1 : 0);
   v += (0.3 * Math.min(p.coins, 8) + 0.05 * Math.max(0, p.coins - 8)) * lapF;
@@ -1889,6 +1925,14 @@ function aiGen(state, me, F, deep) {
         }
         const ev = { t: 'play', i, cid }; if (okEv(ev)) out.push(ev);
       });
+      if (coachAI()) { // 呪い：アバター／光属性のキャラのSpCに余裕があれば、手札の呪いを解呪する（解呪しないと、ターン終了時にサイコロで山札や墓地へ）
+        const k = out.find(e => e.t === 'play' && CARDS[e.cid].kind === 'curse');
+        if (k && own(me).some(u => curseCaster(u) && canPayAmt(u, spListed(k.cid)))) return { evs: [k], forced: false };
+      }
+      if (coachAI()) { // 混沌の呪縛：相手のデッキに畏怖を3枚混ぜられるので、使えるなら積極的に使う
+        const k = out.find(e => e.t === 'play' && e.cid === 'chaosBind');
+        if (k) return { evs: [k], forced: false };
+      }
       if (coachAI()) { // エネミーテリトリーのゴーレム／ステップを進めればバトルに勝てるゴーレムは、積極的にステップを進める
         const k = out.find(e => e.t === 'play' && e.cid === 'createGolem');
         if (k && own(me).some(golemUpWanted)) return { evs: [k], forced: false };

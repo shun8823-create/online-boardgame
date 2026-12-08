@@ -517,6 +517,11 @@ html{scroll-behavior:auto!important}
   .pkpanel:not(.pkfloat) .bar{margin:0!important}.pkpanel:not(.pkfloat) .btn{min-height:40px;padding:4px 14px}.pkpanel:not(.pkfloat) .note{margin:0}
 }
 
+/* 呪い：カードの縁は淡い紫 */
+.card.k-curse{border-color:#c9b6ee;background:linear-gradient(160deg,#3d3650,#211d2c);box-shadow:0 0 0 1px #7a6a9e,0 0 12px #bfa8f088}
+.card.k-curse .c-head{background:rgba(110,80,160,.55)}
+.card.k-curse .c-art{border-color:#c9b6ee;box-shadow:0 0 0 1px #4a3a70,inset 0 0 0 1px #e6dcffaa}
+
 /* =====================================================================
    デザインシステム v2（見た目だけのリニューアル。ゲームの処理・DOM構造は変えない）
    方針：ダーク＋金の高級感のあるファンタジー。装飾は罫線・縁取り・陰影に限定し、過剰なエフェクトは使わない。
