@@ -19,7 +19,7 @@ function renderBuilder() {
   if (B.kind === 'my') { const u = unownedIn(B.list); if (u.length) v.err.push('マイデッキに、所持していないカードが入っています：' + u.map(k => CARDS[k].name).join('、')); }
   const ids = Object.keys(B.list).filter(k => B.list[k] > 0).sort(cardSort);
   $('#app').innerHTML = `<h2>デッキ構築</h2>
-  <div class="bar"><select data-sel="loadDeck"><option value="">— 保存済みデッキを読み込む —</option>${allDecks().map(d => `<option value="${d.id}">${esc(d.name)}${d.preset ? '（標準）' : ''}［${kindTag(d)}］</option>`).join('')}</select>
+  <div class="bar"><select data-sel="loadDeck"><option value="">— 保存済みデッキを読み込む —</option>${usableDecks().map(d => `<option value="${d.id}">${esc(d.name)}${d.preset ? '（標準）' : ''}［${kindTag(d)}］</option>`).join('')}</select>
   <span class="seg" role="group" aria-label="デッキの種類"><button class="btn sm${B.kind === 'my' ? ' main' : ''}" data-act="deckKind" data-v="my" aria-pressed="${B.kind === 'my'}" ${deckLocked() ? 'disabled' : ''}>マイデッキ</button><button class="btn sm${B.kind === 'my' ? '' : ' main'}" data-act="deckKind" data-v="free" aria-pressed="${B.kind !== 'my'}" ${deckLocked() ? 'disabled' : ''}>フリーデッキ</button></span>
   <button class="btn" data-act="newDeck" ${deckLocked() ? 'disabled' : ''}>新規</button><button class="btn" data-act="dupDeck" ${deckLocked() ? 'disabled' : ''}>複製</button><button class="btn danger" data-act="delDeck" ${B.id && !deckLocked() ? '' : 'disabled'}>削除</button></div>${deckLocked() ? '<div class="note warn">対戦中のため、デッキの作成・保存・削除はできません（対戦を終えると使えます）。</div>' : ''}
   <div class="builder"><div><div class="minibar mob-only"><b class="${deckSize(B.list) === 30 && !v.err.length ? 'ok' : 'err'}">${deckSize(B.list)}/30枚${v.err.length ? '　✖' + v.err.length : ''}</b><span class="note">R1:${v.r[0]} R2:${v.r[1]} R3:${v.r[2]}</span><button class="btn sm" data-act="goDeck">デッキ確認・保存 ↓</button></div><h3>カードプール</h3>${filterBar(B.F, 'BF', B.kind === 'my')}<p class="note">タップで1枚追加。「−」で削除。長押しで効果の全体表示。</p><div class="grid" id="pool"></div></div>
@@ -60,11 +60,12 @@ function renderPrep() {
   const rd = decksForRule(PMENU.rule);   // マルチプレイで選べるデッキ（フリーデッキルール＝すべて／マイデッキルール＝マイデッキのみ）
   if (!rd.some(d => d.id === PREP.a)) PREP.a = rd[0].id;
   if (!rd.some(d => d.id === PREP.b)) PREP.b = rd[0].id;
+  if (!deckUsable(allDecks().find(d => d.id === PREP.me) || {})) PREP.me = usableDecks()[0].id;   // 未開放のデッキが選ばれていたら、使えるデッキに戻す
   const opt = (cur, list) => (list || allDecks()).map(d => `<option value="${d.id}" ${d.id === cur ? 'selected' : ''}>${esc(d.name)}［${kindTag(d)}］</option>`).join('');
   const info = id => { const d = allDecks().find(d => d.id === id); const v = validateDeck(d.list); return `<div class="note">${deckSize(d.list)}枚　R1:${v.r[0]} R2:${v.r[1]} R3:${v.r[2]}</div>${v.err.map(e => `<div class="err">✖ ${esc(e)}</div>`).join('')}${v.warn.map(e => `<div class="warn">⚠ ${esc(e)}</div>`).join('')}`; };
   const okA = !validateDeck(allDecks().find(d => d.id === PREP.a).list).err.length, okB = !validateDeck(allDecks().find(d => d.id === PREP.b).list).err.length;
   const okM = !validateDeck(allDecks().find(d => d.id === PREP.me).list).err.length, okI = !validateDeck(allDecks().find(d => d.id === PREP.ai).list).err.length;
-  const aiHTML = `<h3>CPUと対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>あなたのデッキ</h3><select data-sel="prep.me">${opt(PREP.me)}</select>${info(PREP.me)}<div class="note" style="margin-top:6px">手番：<select data-sel="prep.seat"><option value="0" ${PREP.seat === 0 ? 'selected' : ''}>先行</option><option value="1" ${PREP.seat === 1 ? 'selected' : ''}>後攻</option></select></div></div>
+  const aiHTML = `<h3>CPUと対戦</h3><div class="mrow"><div class="panel" style="min-width:300px"><h3>あなたのデッキ</h3><select data-sel="prep.me">${opt(PREP.me, usableDecks())}</select>${info(PREP.me)}<div class="note" style="margin-top:6px">手番：<select data-sel="prep.seat"><option value="0" ${PREP.seat === 0 ? 'selected' : ''}>先行</option><option value="1" ${PREP.seat === 1 ? 'selected' : ''}>後攻</option></select></div></div>
   <div class="panel" style="min-width:300px"><h3>AIのデッキ</h3><select data-sel="prep.ai">${opt(PREP.ai)}</select>${info(PREP.ai)}</div></div>
   <button class="btn main" data-act="startAI" ${okM && okI && !deckLocked() ? '' : 'disabled'}>CPUと対戦開始</button>${okM && okI ? '' : '<span class="err"> 構築ルール違反のデッキでは開始できません</span>'}<p class="note">AIは盤面・手札を見て、キャラの配置・スペル／アイテムの使用・購入・移動・攻撃を自動で行う簡易的なものです（アビリティの起動や非公開の駆け引きは行いません）。</p><hr>`;
   const lockHTML = deckLocked() ? `<div class="panel" style="border-color:#c0392b"><b>対戦中です。</b>決着がつくまで、他の対戦（ソロプレイ・同じ端末・オンライン）は始められません。<button class="btn sm" data-act="nav" data-s="battle">対戦画面に戻る</button></div>` : '';
@@ -73,7 +74,7 @@ function renderPrep() {
   const tb = (k, v, t, on, art) => `<button type="button" class="btn${art ? ' modetile' : ''} ${on ? 'main' : ''}" data-act="pmenu" data-k="${k}" data-v="${v}">${art ? `<span class="mt-art ai-${art}"></span>` : ''}${t}</button>`;
   const topTabs = `<div class="bar pmenu">${tb('sec', 'solo', 'ソロプレイ', PMENU.sec === 'solo', 'redDragon')}${tb('sec', 'multi', 'マルチプレイ', PMENU.sec === 'multi', 'stormEagle')}</div>`;
   const olTabs = `<div class="bar pmenu">${tb('ol', 'random', 'ランダムマッチ', PMENU.ol === 'random', 'blizzard')}${tb('ol', 'room', 'ルームマッチ', PMENU.ol === 'room', 'thunderStorm')}</div>`;
-  const soloHTML = `${aiHTML.replace(/<hr>$/, '')}${typeof questHTML === 'function' ? questHTML() : ''}`;   // マルチプレイと同じ「見出し＋内容」を縦に並べる
+  const soloHTML = `${typeof questHTML === 'function' ? questHTML() : ''}${aiHTML.replace(/<hr>$/, '').replace('<h3>CPUと対戦</h3>', '<h3 style="margin-top:22px">CPUと対戦</h3>')}`;   // マルチプレイと同じ「見出し＋内容」を縦に並べる
   const matchedRoom = typeof LOB !== 'undefined' && LOB && LOB.matched;
   const olBody = PMENU.ol === 'random' ? `${hasRand ? lobbyNetHTML() : '<h3 style="margin-top:22px">ランダムマッチ</h3><div class="panel">この版（オンライン簡易版）では、ランダムマッチは使えません。<br><span class="note">共通ロビー対応版の taisen-board-game-p2p.html、または GitHub Pages 版を開いてください。</span></div>'}${matchedRoom ? lobbyHTML() : ''}` : (matchedRoom ? '' : lobbyHTML());
   const forced = !!pmenuForced();

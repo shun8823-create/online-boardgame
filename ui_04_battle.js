@@ -93,7 +93,17 @@ UI.peek = function (who, cid, pos) {
   el.style.display = 'flex';
 };
 const avMv = i => { const a = own(i).find(isAv); return a ? `移動${avLeft(a)}/${avMax(a)}` : ''; };
+/* 二周目の直前の警告：山札が0枚で、次にドローすると二周目に入る状態（＝二周目になる直前のターン）になった時に、トーストで知らせるだけ（帯は出さない）。
+   状態から毎回求めて、同じ状態では1回だけ出す。通信同期には影響しない */
+function lapWarnToast() {
+  if (!G || G.lap || G.over != null) return;
+  const ws = G.players.filter(q => !q.reshuffled && !q.deck.length && q.grave.length > 0);
+  const key = ws.map(q => q.i + ':' + q.count).join(',');
+  if (UI._lapKey === key) return; UI._lapKey = key;
+  if (ws.length) { try { UI.toast('⚠ 警告：' + ws.map(q => q.name).join('・') + 'のデッキが0枚です。次のドローで二周目に入ります（全キャラが「狂乱」を得る）'); } catch (e) { } }
+}
 function renderBattle() {
+  lapWarnToast();
   const pcv = PCV(), hh = !pcv && UI.hideHand; // パソコンでは盤上の選択中、手札を一時的に隠して盤を広く見せる
   if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦」メニューから対戦を開始してください。</p>'; return; }
   const ap = cur(), p = G.players[VW()], flip = VW() === 1, hl = hlMap(), mineTurn = !ONL || G.active === ONL.me;

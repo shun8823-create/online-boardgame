@@ -518,7 +518,7 @@ async function battle0(att, def, opts) {
 }
 /* ゴーレム：魔法耐性・超魔法耐性以外でSpCとして使えるのは1まで */
 const spcUsable = u => u.spc;
-const canPayAmt = (u, n) => !u.hidden && CARDS[u.cid].spc > 0 && u.st.petrify == null && spcUsable(u) + Math.floor(scAvail(u) / 2) >= n;
+const canPayAmt = (u, n) => !u.hidden && (CARDS[u.cid].spc > 0 || u.spc > 0) && u.st.petrify == null && spcUsable(u) + Math.floor(scAvail(u) / 2) >= n;
 const isLightSp = sp => !!sp && (CARDS[sp].attr || '').split('・').includes('光');
 const holdsLight = u => !isAv(u) && (unitAttrs(u).includes('光') || wps(u).some(c => (CARDS[c].wattr || []).includes('光')));
 const isUndead = u => !isAv(u) && String(CARDS[u.cid].race).includes('アンデット');
@@ -927,7 +927,7 @@ const mine = p => chars(p.i).filter(u => !isAngel(u)), foes = p => chars(1 - p.i
 const seaRoarTargets = p => foes(p).filter(u => rowOf(p.i, u.y) <= 4); // 使用者から見てホームテリトリー／ボーダーゾーン（行は使用者視点）にいる相手のキャラクター
 const blizzardTargets = p => foes(p).filter(u => rowOf(p.i, u.y) >= 4);
 const breezeOk = u => !isAv(u) && !abC(u.cid, 'noEquipSp'); // 装備魔法は重複装備の制限を受けない
-const guardPayer = u => !u.hidden && u.spc >= 1 && u.st.petrify == null && CARDS[u.cid].spc > 0 && spcUsable(u) >= 1;
+const guardPayer = u => !u.hidden && u.spc >= 1 && u.st.petrify == null && (CARDS[u.cid].spc > 0 || u.spc > 0) && spcUsable(u) >= 1;
 async function pickUnit(us, prompt) {
   us = us.filter(u => !(isAngel(u) && u.owner === G.active)); // エンジェルは、自分が使うスペル・アイテム・テクニックの対象外
   if (!us.length) { UI.toast('対象にできるキャラクターがいません'); return null; }

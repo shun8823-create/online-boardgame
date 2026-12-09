@@ -94,6 +94,7 @@
     if (deckLocked()) return;
     const dm = allDecks().find(d => d.id === PREP.me), da = allDecks().find(d => d.id === PREP.ai), seat = PREP.seat;
     if (!dm || !da) return;
+    if (!deckUsable(dm)) { UI.toast('このデッキは、まだ使えません（クエストで開放されます）'); return; }
     const me = { ai: true, me: seat, queue: [], waiters: [], recv: 0, buf: {}, pending: false, stop: false, seed: 0, got: true };
     ONL = me; AI.sides = new Set([1 - seat]);
     UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false; UI.ffwd = false; // 早送りは対戦ごとにOFFから

@@ -36,7 +36,9 @@ const ownedNow = id => (typeof begOwned === 'function' ? begOwned(id) : true);
 const unownedIn = list => Object.keys(list || {}).filter(k => list[k] > 0 && !ownedNow(k)).sort(cardSort);
 const deckKind = d => (d && d.kind !== 'free' && !unownedIn(d.list).length ? 'my' : 'free');
 const kindTag = d => (deckKind(d) === 'my' ? 'マイ' : 'フリー');
-const decksForRule = rule => (rule === 'my' ? allDecks().filter(d => deckKind(d) === 'my') : allDecks());   // フリーデッキルールはマイデッキも使える
+const deckUsable = d => !(typeof begDeckLocked === 'function' && begDeckLocked(d.id));   // クエストで開放されるまで使えないデッキ（ゴブリンデッキ＝S3クリアで開放）
+const usableDecks = () => allDecks().filter(deckUsable);
+const decksForRule = rule => (rule === 'my' ? allDecks().filter(d => deckKind(d) === 'my') : usableDecks());   // フリーデッキルールはマイデッキも使える
 const RULE_NAME = { free: 'フリーデッキルール', my: 'マイデッキルール' };
 const CARD_IDS = Object.keys(CARDS).filter(k => k !== 'avatar');
 const DECK_IDS = CARD_IDS.filter(k => !CARDS[k].token);

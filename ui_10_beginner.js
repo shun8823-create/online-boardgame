@@ -60,6 +60,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   window.questHTML = questHTML;
   /* 所持中のカード＝クエストで開放済みのデッキ（初期は王道・ゴブリン、S3クリアでワイルド）に入っているカード。
      どのデッキにも入っていないカードは今のところ未所持。クエストを追加したら、開放するデッキ（unlock）や、ここの判定を拡張する */
+  const GATED = { p_gob: 'S3' };   // 開放されるまで自分では使えないデッキ（ゴブリンデッキ：S3クリアで開放）
+  window.begDeckLocked = id => !!GATED[id] && !prog.unlocked.includes(id);
   window.begOwned = id => PRESETS.some(p => prog.unlocked.includes(p.id) && (p.list[id] || 0) > 0);
   function renderBeg() {
     const lock = deckLocked();
@@ -142,7 +144,6 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
       case 'undoRestore': { const r = BEGC.undoRestore(); if (!r.ok) { BUI.msg = '✖ ' + r.err; return refresh(); } userDecks.length = 0; r.decks.forEach(d => userDecks.push(d)); prog = BEGC.loadProg(); BUI.msg = '復元を取り消しました'; return refresh(); }
       case 'undo': return doUndo();
       case 'next': return coachNext();
-      case 'skipLesson': return coachSkip();
       case 'quitLesson': return leaveSession(true);
       case 'suspend': return suspendStage();
       case 'toggleCoach': BEG.collapsed = !BEG.collapsed; return paintCoach();
@@ -216,7 +217,6 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   execEv = async function (ev) { try { return await _exec.apply(this, arguments); } finally { if (BEG.on && G) { try { await afterCoach(); } catch (e) { console.error(e); } } } };
   async function afterCoach() { if (BEG.kind === 'lesson') { await BEGC.Coach.after(); if (BEGC.Coach.done && !BEG.ended) { BEG.ended = true; const l = BEGC.Coach.lesson; prog.lessons[l.id] = true; saveP(); } UI.render(); } paintCoach(); }
   async function coachNext() { await BEGC.Coach.next(); await afterCoach(); }
-  async function coachSkip() { const L = BEGC.Coach.lesson; if (!L) return; if (!(await confirmBox('このレッスンをスキップします（完了にはなりません）。よろしいですか？'))) return; leaveSession(true); }
   async function doUndo() {
     if (!BEG.on || BEG.kind == null) return;
     if (!stable()) return UI.toast('今は戻せません（処理中、またはAIの手番です）。自分の手番の中だけ戻せます');
@@ -261,7 +261,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (BEG.kind === 'lesson') {
       const C = BEGC.Coach, L = C.lesson, s = C.cur();
       if (C.done) body = `<div class="coachsay"><b>${esc(GUIDE.tone.done)}</b>「${esc(L.title)}」が完了しました。</div><div class="coachbtn"><button class="btn main" data-beg="nextLesson">${BEG_LESSONS.findIndex(l => l.id === L.id) < BEG_LESSONS.length - 1 ? '次のレッスンへ' : '入門メニューへ'}</button><button class="btn" data-beg="quitLesson">入門メニューへ</button></div>`;
-      else body = `<div class="coachsay">${esc(s ? s.say : '')}</div><div class="coachbtn">${s && s.next ? '<button class="btn main" data-beg="next">次へ</button>' : ''}${un}<button class="btn sm" data-beg="skipLesson">スキップ</button><button class="btn sm" data-beg="quitLesson">やめる</button></div><div class="note">${esc(L.id)} ${esc(L.title)}　${C.i + 1}/${L.steps.length}</div>`;
+      else body = `<div class="coachsay">${esc(s ? s.say : '')}</div><div class="coachbtn">${s && s.next ? '<button class="btn main" data-beg="next">次へ</button>' : ''}${un}<button class="btn sm" data-beg="quitLesson">やめる</button></div><div class="note">${esc(L.id)} ${esc(L.title)}　${C.i + 1}/${L.steps.length}</div>`;
     } else {
       body = `<div class="coachsay">${BEG.bubble ? esc(BEG.bubble) : esc(GUIDE.tone.start)}</div><div class="coachbtn">${un}<button class="btn sm" data-beg="suspend" title="今の対戦を保存してクエストへ">💾 中断</button></div>`;
     }

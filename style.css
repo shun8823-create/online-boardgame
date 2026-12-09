@@ -800,3 +800,4 @@ main[data-hero]>h2:first-of-type{display:none}
 .mbox.foebox .grid{flex:1;min-height:0;overflow:auto;align-content:flex-start}
 .mbox.foebox>.bar:last-child{margin-top:8px}
 .foer2row{display:flex;justify-content:flex-end;align-items:center;gap:8px;align-self:stretch}
+.foer2row{margin:2px 0 16px!important}
