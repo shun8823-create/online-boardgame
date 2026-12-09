@@ -96,6 +96,7 @@ function onClick(e) {
     case 'foeR2': showFoeR2(el.dataset.tab || 'r2'); break;
     case 'zone': { const k = el.dataset.z, off = zOnNow(k); Store.set('bgZone_' + k, off ? '0' : '1'); UI['zoneOff_' + k] = off; UI.render(); break; }
     case 'hpage': UI.handPage = (UI.handPage || 0) + (+el.dataset.d); UI.render(); break;
+    case 'ffwd': UI.ffwd = !UI.ffwd; UI.render(); break; // AIの行動の間隔：通常（1秒）⇔早送り（従来の速さ）
     case 'togHand': UI.hideHand = !UI.hideHand; if (UI.hideHand) UI.selHand = null; UI.render(); break;
     case 'giveup': localAsk(`${G.players[VW()].name}が投了します。よろしいですか？`, ['投了する', 'やめる']).then(y => { if (y === '投了する') doAct({ t: 'giveup' }); }); break;
     case 'mkRoom': createRoom(); break;

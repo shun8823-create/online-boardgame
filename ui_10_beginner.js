@@ -154,7 +154,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   /* ===== セッションの開始・終了 ===== */
   const mkONL = seat => ({ ai: true, me: seat, queue: [], waiters: [], recv: 0, buf: {}, pending: false, stop: false, seed: 0, got: true });
   function begin(kind, id) {
-    BEG.on = true; BEG.kind = kind; BEG.id = id; BEG.ended = false; BEG.bubble = null; BEG.collapsed = false; BEG.ret = false;
+    UI.ffwd = false; BEG.on = true; BEG.kind = kind; BEG.id = id; BEG.ended = false; BEG.bubble = null; BEG.collapsed = false; BEG.ret = false;
     RNG = BEGC.soloRng((Math.random() * 4294967296) >>> 0); BEGC.undo.clear(); BEGC.REV.reset(); UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false;
   }
   async function startLesson(id) {
@@ -170,7 +170,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const i = BEG_STAGES.findIndex(s => s.id === id), s = BEG_STAGES[i]; if (!s || !stageOpen(i)) return;
     const ids = decksOpen(), myIds = myDeckIds(), sel = BUI.sel[id] || {}, me = s.me || (myIds.includes(sel.me) ? sel.me : myIds[0]), ai = s.ai || sel.ai || ids[0];
     const dm = findDeck(me), da = findDeck(ai); if (!dm || !da) return;
-    if (!s.me && deckKind(dm) !== 'my') return UI.toast('クエストでは、マイデッキ（所持中のカードだけで組んだデッキ）を使えます');
+    if (!s.me && deckKind(dm) !== 'my' && myIds.some(i => deckKind(findDeck(i)) === 'my')) return UI.toast('クエストでは、マイデッキ（所持中のカードだけで組んだデッキ）を使えます');
     if (BEGC.loadResume() && !(await confirmBox('中断した対戦があります。新しく始めると、中断した対戦は破棄されます。よろしいですか？'))) return;
     BEGC.clearResume(); begin('stage', id); BEG.hints = s.hints && prog.verbosity !== 'off'; BEG.shop = s.shop; BEG.seat = 0; BEG.meDeck = me; BEG.aiDeck = ai; BEG.stageKey = id; BEG._abSeen = {};
     ONL = mkONL(0); AI.sides = new Set([1]); newGame(mk(dm.list), mk(da.list)); G.players[1].name = 'AI'; if (playerName()) G.players[0].name = playerName(); G.opt = { coach: true }; if (!s.shop) G.opt.noShop = true; screen = 'battle'; show();

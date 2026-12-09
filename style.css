@@ -766,9 +766,9 @@ main[data-hero]>h2:first-of-type{display:none}
 /* ---- クエスト・カルーセル（PC4枚／タブレット3枚／スマホ2枚） ---- */
 .qcount{font-size:12px;vertical-align:middle;margin-left:8px}
 .qcar{position:relative;display:flex;align-items:center;gap:6px;margin:8px 0;max-width:100%}
-.qcar-track{--n:4;flex:1;min-width:0;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;padding:4px 2px}
+.qcar-track{--n:4;flex:1;min-width:0;display:flex;gap:var(--g,10px);overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;padding:4px 2px}
 .qcar-track::-webkit-scrollbar{display:none}
-.qcard{flex:0 0 calc((100% - 10px*(var(--n) - 1))/var(--n));scroll-snap-align:start;position:relative;display:flex;flex-direction:column;padding:0;overflow:hidden;cursor:pointer;color:var(--text,#e8e0cc);background:#0d1013;border:1px solid #6b5a30;border-radius:8px;box-shadow:inset 0 0 0 1px #000a,0 2px 8px #0008;text-align:left;font:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
+.qcard{flex:0 0 calc((100% - var(--g,10px)*(var(--n) - 1))/var(--n));scroll-snap-align:start;position:relative;display:flex;flex-direction:column;padding:0;overflow:hidden;cursor:pointer;color:var(--text,#e8e0cc);background:#0d1013;border:1px solid #6b5a30;border-radius:8px;box-shadow:inset 0 0 0 1px #000a,0 2px 8px #0008;text-align:left;font:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
 .qcard:hover{border-color:var(--gold,#d5b56c);transform:translateY(-2px)}
 .qcard.sel{border-color:var(--gold-hi,#f1dba0);box-shadow:inset 0 0 0 1px #000a,0 0 0 1px #d5b56c88,0 0 18px #d5b56c44}
 .qcard.locked .qart{filter:grayscale(.85) brightness(.5)}
@@ -790,7 +790,13 @@ main[data-hero]>h2:first-of-type{display:none}
 .qdetail{margin-top:8px}
 .qdetail .qdh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
 @media (max-width:900px){.qcar-track{--n:3}}
-@media (max-width:600px){.qcar-track{--n:2}.qnav{width:30px;height:48px}.qtitle{font-size:13px}}
+@media (max-width:600px){.qcar{gap:3px}.qcar-track{--n:3;--g:6px;padding:4px 1px}.qnav{width:22px;height:44px;font-size:20px;border-radius:6px}.qtitle{font-size:11.5px;line-height:1.25}.qid{font-size:10px;letter-spacing:.04em}.qst{font-size:10px}.qcap{padding:5px 6px 6px}}
 .btn.modetile .mt-art.ai-blizzard,.btn.modetile .mt-art.ai-thunderStorm{background-position:50% 35%}
 .qart.ai-vetAdv{background-position:50% 4%}   /* ベテラン冒険者：頭が切れないよう上寄せ */
 .seg{display:inline-flex;gap:0}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+
+/* 相手のカード情報：どのタブでも同じ大きさ */
+.mbox.foebox{box-sizing:border-box;width:min(760px,96vw);height:min(600px,90vh);display:flex;flex-direction:column}
+.mbox.foebox .grid{flex:1;min-height:0;overflow:auto;align-content:flex-start}
+.mbox.foebox>.bar:last-child{margin-top:8px}
+.foer2row{display:flex;justify-content:flex-end;align-items:center;gap:8px;align-self:stretch}

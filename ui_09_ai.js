@@ -65,6 +65,15 @@
   const _leave = leaveOnline; leaveOnline = function () { if (ONL && ONL.ai) { ONL.stop = true; ONL = null; AI.sides = new Set(); return; } return _leave.apply(this, arguments); };
   const _start = startTurn; startTurn = async function (i) { await _start(i); if (ONL && ONL.ai && AI.is(i) && G && !AI.over()) setTimeout(aiTurnGo, 50); };
 
+  /* AIの行動の間の待ち。早送りボタンはいつでも押せる（待っている途中でも、早送りの長さに切り替わる） */
+  async function aiGap(normal, fast) {
+    const t0 = Date.now();
+    for (;;) {
+      const need = UI.ffwd ? fast : normal, left = need - (Date.now() - t0);
+      if (left <= 0 || !ONL || ONL.stop) return;
+      await sleep(Math.min(left, 50));
+    }
+  }
   async function aiTurnGo() {
     const o = ONL; if (!o || !o.ai || o.aiRun || !G || AI.over() || !AI.is(G.active)) return;
     o.aiRun = true; o.aiBusy = true;
@@ -73,9 +82,9 @@
       await AI.runTurn(async ev => {
         if (ONL !== o || o.stop) throw new Error('stop');
         while (UI.pk) await sleep(100);
-        await sleep(450);
+        await aiGap(450, 450);
         if (ONL !== o || o.stop) throw new Error('stop');
-        const d = new Promise(r => { o.done = r; }); pushEv(ev); await d; await sleep(150);
+        const d = new Promise(r => { o.done = r; }); pushEv(ev); await d; await aiGap(550, 150); // 行動と次の行動の間は1秒（通常：550＋450）。早送りは従来の速度（150＋450）
       });
     } catch (e) { if (e.message !== 'stop') console.error(e); }
     finally { o.aiBusy = false; o.aiRun = false; }
@@ -87,7 +96,7 @@
     if (!dm || !da) return;
     const me = { ai: true, me: seat, queue: [], waiters: [], recv: 0, buf: {}, pending: false, stop: false, seed: 0, got: true };
     ONL = me; AI.sides = new Set([1 - seat]);
-    UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false;
+    UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false; UI.ffwd = false; // 早送りは対戦ごとにOFFから
     newGame(seat === 0 ? mk(dm.list) : mk(da.list), seat === 0 ? mk(da.list) : mk(dm.list));
     G.players[1 - seat].name = 'AI'; if (playerName()) G.players[seat].name = playerName(); // 自分の席にプレイヤー名を表示
     screen = 'battle'; show();

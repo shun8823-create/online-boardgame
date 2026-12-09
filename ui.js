@@ -482,7 +482,7 @@ function renderBattle() {
   $('#app').innerHTML = `<div class="turnbar"><span class="badge serif">ターン${G.turn}　${ap.name}（${ap.count}ターン目）${ONL ? (mineTurn ? '【あなたの番】' : (ONL.ai ? '【AIの番】' : '【相手の番】')) : ''}</span><span class="badge phasebadge">${phaseName}</span>
   <button class="btn main" data-act="toAction" ${G.phase === 'main' && mineTurn ? '' : 'disabled'}>アクションステップへ</button><button class="btn endturn" data-act="endTurn" ${(G.phase === 'main' || G.phase === 'action') && mineTurn ? '' : 'disabled'}>ターン終了</button>
   ${pcv ? '' : `<button class="btn ${UI.hideHand ? 'on' : ''}" data-act="togHand">${UI.hideHand ? '🃏手札を表示' : '🃏手札を隠す'}</button>`}<button class="btn" data-act="grave" data-i="0">先行墓地(${G.players[0].grave.length})</button><button class="btn" data-act="grave" data-i="1">後攻墓地(${G.players[1].grave.length})</button><button class="btn danger" data-act="giveup" ${mineTurn ? '' : 'disabled'}>投了</button></div>${UI.wait ? `<div id="waitfloat">⏳ ${esc(UI.wait)}</div>` : ''}
-  <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note mob-only" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div>${G.lap || (G.assault && G.assault.turn === G.turn) ? `<div class="note" style="margin-bottom:4px">${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div>` : ''}<div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のカード情報</button></div>
+  <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note mob-only" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div>${G.lap || (G.assault && G.assault.turn === G.turn) ? `<div class="note" style="margin-bottom:4px">${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div>` : ''}<div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のカード情報</button>${ONL && ONL.ai ? `<button class="btn sm ffbtn ${UI.ffwd ? 'on' : ''}" data-act="ffwd">⏩ 早送り${UI.ffwd ? '：ON' : ''}</button>` : ''}</div>
   <div class="boardwrap"><div class="rowlabels">${[0, 1, 2, 3, 4, 5, 6].map(ry => `<span>${String.fromCharCode(65 + (flip ? 6 - ry : ry))}</span>`).join('')}</div><div class="board${flip ? ' flip' : ''}">${cells}</div><div></div><div class="collabels">${[0, 1, 2, 3, 4, 5, 6].map(rx => `<span>${(flip ? 6 - rx : rx) + 1}</span>`).join('')}</div></div>${zoneLeg ? `<div class="zlegs">${zoneLeg}</div>` : ''}
   <div class="note mob-only" style="margin-top:4px">自分（${p.name}）：手札${p.hand.length}枚　山札${p.deck.length}枚　墓地${p.grave.length}枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
   <div class="bside"><div id="hovp"></div>${pkp}${selp}<div class="panel desk-only logp"><b class="serif">戦況ログ</b><div class="log">${G.log.slice(0, 60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>${pcv ? handPC : ''}</div>
@@ -617,20 +617,24 @@ function showHandSheet(i) {
   el.style.display = 'flex';
 }
 function showFoeR2(tab) { // 相手のカード情報：「R2カード」（デッキのキャラ以外のランク2）と「手札の奥義」を分けて見る
-  tab = tab === 'ougi' ? 'ougi' : 'r2';
+  tab = tab === 'ougi' || tab === 'curse' ? tab : 'r2';
   const o = G.players[1 - VW()], el = $('#modal'), cnt = {};
-  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button></div>`;
+  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button><button class="btn sm${tab === 'curse' ? ' main' : ''}" data-act="foeR2" data-tab="curse">手札の呪い</button></div>`;
   let body;
   if (tab === 'r2') {
     o.deckList.forEach(c => { if (CARDS[c].kind !== 'char' && CARDS[c].rank === 2) cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);
     body = `<h3>${esc(o.name)}のデッキのランク2カード（キャラ以外）</h3><p class="note">デッキに入っているカードの一覧です。いま手札にあるか、山札・墓地のどこにあるかは分かりません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">キャラ以外のランク2カードは入っていません</p>'}</div>`;
+  } else if (tab === 'curse') {
+    o.hand.forEach(c => { if (CARDS[c].kind === 'curse') cnt[c] = (cnt[c] || 0) + 1; });
+    const ids = Object.keys(cnt);
+    body = `<h3>${esc(o.name)}の手札にある呪い</h3><p class="note">いま相手の手札にある呪いです。それ以外の手札は見えません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手の手札に呪いはありません</p>'}</div>`;
   } else {
     o.hand.forEach(c => { if (CARDS[c].token && CARDS[c].kind === 'tech') cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);
     body = `<h3>${esc(o.name)}の手札にある奥義</h3><p class="note">いま相手の手札にある奥義（デッキ外から加えたテクニック）です。それ以外の手札は見えません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手の手札に奥義はありません</p>'}</div>`;
   }
-  el.innerHTML = `<div class="mbox">${tabs}${body}<div class="bar" style="justify-content:flex-end"><button class="btn main" data-act="closeModal">閉じる</button></div></div>`;
+  el.innerHTML = `<div class="mbox foebox">${tabs}${body}<div class="bar" style="justify-content:flex-end"><button class="btn main" data-act="closeModal">閉じる</button></div></div>`;
   el.style.display = 'flex';
 }
 function showGrave(i) {
@@ -737,6 +741,7 @@ function onClick(e) {
     case 'foeR2': showFoeR2(el.dataset.tab || 'r2'); break;
     case 'zone': { const k = el.dataset.z, off = zOnNow(k); Store.set('bgZone_' + k, off ? '0' : '1'); UI['zoneOff_' + k] = off; UI.render(); break; }
     case 'hpage': UI.handPage = (UI.handPage || 0) + (+el.dataset.d); UI.render(); break;
+    case 'ffwd': UI.ffwd = !UI.ffwd; UI.render(); break; // AIの行動の間隔：通常（1秒）⇔早送り（従来の速さ）
     case 'togHand': UI.hideHand = !UI.hideHand; if (UI.hideHand) UI.selHand = null; UI.render(); break;
     case 'giveup': localAsk(`${G.players[VW()].name}が投了します。よろしいですか？`, ['投了する', 'やめる']).then(y => { if (y === '投了する') doAct({ t: 'giveup' }); }); break;
     case 'mkRoom': createRoom(); break;
@@ -1102,6 +1107,15 @@ async function startOnline() {
   const _leave = leaveOnline; leaveOnline = function () { if (ONL && ONL.ai) { ONL.stop = true; ONL = null; AI.sides = new Set(); return; } return _leave.apply(this, arguments); };
   const _start = startTurn; startTurn = async function (i) { await _start(i); if (ONL && ONL.ai && AI.is(i) && G && !AI.over()) setTimeout(aiTurnGo, 50); };
 
+  /* AIの行動の間の待ち。早送りボタンはいつでも押せる（待っている途中でも、早送りの長さに切り替わる） */
+  async function aiGap(normal, fast) {
+    const t0 = Date.now();
+    for (;;) {
+      const need = UI.ffwd ? fast : normal, left = need - (Date.now() - t0);
+      if (left <= 0 || !ONL || ONL.stop) return;
+      await sleep(Math.min(left, 50));
+    }
+  }
   async function aiTurnGo() {
     const o = ONL; if (!o || !o.ai || o.aiRun || !G || AI.over() || !AI.is(G.active)) return;
     o.aiRun = true; o.aiBusy = true;
@@ -1110,9 +1124,9 @@ async function startOnline() {
       await AI.runTurn(async ev => {
         if (ONL !== o || o.stop) throw new Error('stop');
         while (UI.pk) await sleep(100);
-        await sleep(450);
+        await aiGap(450, 450);
         if (ONL !== o || o.stop) throw new Error('stop');
-        const d = new Promise(r => { o.done = r; }); pushEv(ev); await d; await sleep(150);
+        const d = new Promise(r => { o.done = r; }); pushEv(ev); await d; await aiGap(550, 150); // 行動と次の行動の間は1秒（通常：550＋450）。早送りは従来の速度（150＋450）
       });
     } catch (e) { if (e.message !== 'stop') console.error(e); }
     finally { o.aiBusy = false; o.aiRun = false; }
@@ -1124,7 +1138,7 @@ async function startOnline() {
     if (!dm || !da) return;
     const me = { ai: true, me: seat, queue: [], waiters: [], recv: 0, buf: {}, pending: false, stop: false, seed: 0, got: true };
     ONL = me; AI.sides = new Set([1 - seat]);
-    UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false;
+    UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false; UI.ffwd = false; // 早送りは対戦ごとにOFFから
     newGame(seat === 0 ? mk(dm.list) : mk(da.list), seat === 0 ? mk(da.list) : mk(dm.list));
     G.players[1 - seat].name = 'AI'; if (playerName()) G.players[seat].name = playerName(); // 自分の席にプレイヤー名を表示
     screen = 'battle'; show();
@@ -1288,7 +1302,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   /* ===== セッションの開始・終了 ===== */
   const mkONL = seat => ({ ai: true, me: seat, queue: [], waiters: [], recv: 0, buf: {}, pending: false, stop: false, seed: 0, got: true });
   function begin(kind, id) {
-    BEG.on = true; BEG.kind = kind; BEG.id = id; BEG.ended = false; BEG.bubble = null; BEG.collapsed = false; BEG.ret = false;
+    UI.ffwd = false; BEG.on = true; BEG.kind = kind; BEG.id = id; BEG.ended = false; BEG.bubble = null; BEG.collapsed = false; BEG.ret = false;
     RNG = BEGC.soloRng((Math.random() * 4294967296) >>> 0); BEGC.undo.clear(); BEGC.REV.reset(); UI.pk = null; UI.sel = null; UI.selHand = null; UI.busy = true; UI.wait = null; UI.overShown = false;
   }
   async function startLesson(id) {
@@ -1304,7 +1318,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const i = BEG_STAGES.findIndex(s => s.id === id), s = BEG_STAGES[i]; if (!s || !stageOpen(i)) return;
     const ids = decksOpen(), myIds = myDeckIds(), sel = BUI.sel[id] || {}, me = s.me || (myIds.includes(sel.me) ? sel.me : myIds[0]), ai = s.ai || sel.ai || ids[0];
     const dm = findDeck(me), da = findDeck(ai); if (!dm || !da) return;
-    if (!s.me && deckKind(dm) !== 'my') return UI.toast('クエストでは、マイデッキ（所持中のカードだけで組んだデッキ）を使えます');
+    if (!s.me && deckKind(dm) !== 'my' && myIds.some(i => deckKind(findDeck(i)) === 'my')) return UI.toast('クエストでは、マイデッキ（所持中のカードだけで組んだデッキ）を使えます');
     if (BEGC.loadResume() && !(await confirmBox('中断した対戦があります。新しく始めると、中断した対戦は破棄されます。よろしいですか？'))) return;
     BEGC.clearResume(); begin('stage', id); BEG.hints = s.hints && prog.verbosity !== 'off'; BEG.shop = s.shop; BEG.seat = 0; BEG.meDeck = me; BEG.aiDeck = ai; BEG.stageKey = id; BEG._abSeen = {};
     ONL = mkONL(0); AI.sides = new Set([1]); newGame(mk(dm.list), mk(da.list)); G.players[1].name = 'AI'; if (playerName()) G.players[0].name = playerName(); G.opt = { coach: true }; if (!s.shop) G.opt.noShop = true; screen = 'battle'; show();

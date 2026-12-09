@@ -738,9 +738,9 @@ async function etb(u, p, stealth) {
   if (abU(u, 'witchEtb')) {
     await spellCollect(u, p, 4);
   }
-  if (abU(u, 'elemWater') && waterCount(p.deckList) >= 15) { // エレメンタルコレクト：水（d6以上）
+  if (abU(u, 'elemWater') && waterCount(p.deckList) >= 15) { // エレメンタルコレクト：水（1d6以上）
     const idx = r => p.deck.map((c, i) => i).filter(i => cardAttrs(p.deck[i]).includes('水') && CARDS[p.deck[i]].rank === r);
-    const d = rollD6(); UI.toast(`🎲 ${nm(u)}のサイコロ：${d}（d6以上でランク2）`);
+    const d = rollD6(); UI.toast(`🎲 ${nm(u)}のサイコロ：${d}（1d6以上でランク2）`);
     let pool = d >= 6 ? idx(2) : [];
     if (!pool.length) pool = idx(1);
     if (pool.length) { const i = pool[rnd(pool.length)]; const cc = p.deck.splice(i, 1)[0]; p.hand.push(cc); log(`${lnm(u)}：エレメンタルコレクト・水（出目${d}）でデッキから「${CARDS[cc].name}」を手札に加えた`); }
@@ -1032,8 +1032,8 @@ const potion = (f) => async function (p, cid) {
 };
 const TK_KEY = {}; // 奥義カードID → 付与される効果のキー（発狂→frenzy など）
 const tkHas = (u, k) => !!(u.tk && u.tk[k] && u.tk[k].includes(G.players[u.owner].count + 1)); // すでに「次の持ち主のターン」に有効
-const tkAct = (cid, key, label, name) => (TK_KEY[cid] = key, { can: () => (allChars().length ? null : '対象にできるキャラクターがいません'), async run(p) {
-  const t = await pickUnit(allChars(), `${name}の対象を選択（次の${'そのキャラクターの持ち主の'}ターンの間「${label}」）`); if (!t) return false;
+const tkAct = (cid, key, label, name) => (TK_KEY[cid] = key, { can: p => (allChars().some(u => u.owner === p.i) ? null : '対象にできる自分のキャラクターがいません'), async run(p) {
+  const t = await pickUnit(allChars().filter(u => u.owner === p.i), `${name}の対象を選択（次のターンの間「${label}」）`); if (!t) return false;
   await UI.cutIn(cid); { t.tk = t.tk || {}; const nx = G.players[t.owner].count + 1; t.tk[key] = (t.tk[key] || []).filter(n => n !== nx).concat(nx); } log(`${name}：${lnm(t)}は次の${G.players[t.owner].name}のターンの間「${label}」`); return 'kept'; } });
 const rezCands = p => [...new Set((G.deadLog || []).filter(d => d.owner === p.i && d.turn === G.turn - 1 && p.grave.includes(d.cid) && !CARDS[d.cid].token && !(p.ban || []).some(b => b.cid === d.cid && b.turn === G.turn)).map(d => d.cid))]; // 前の相手のターン中に破壊され、墓地にいるキャラクター
 const rezCells = p => [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => !at(cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
@@ -1918,7 +1918,7 @@ function aiGen(state, me, F, deep) {
           const gain = ms.some(u => ms.filter(v => CARDS[v.cid].race === CARDS[u.cid].race).length >= 3 && [1, 2].some(k => { const e = at(u.x, u.y + dy * k); return e && e.owner !== me && !isAv(e) && !e.hidden && !e.dead && OP(u) - DP(e) >= e.lp; }));
           if (!gain) return;
         }
-        if (TK_KEY[cid] && !allChars().some(u => !tkHas(u, TK_KEY[cid]))) return; // 対象になるキャラが全員すでに同じ効果を持っているなら使わない
+        if (TK_KEY[cid] && !allChars().some(u => u.owner === me && !tkHas(u, TK_KEY[cid]))) return; // 対象になるキャラが全員すでに同じ効果を持っているなら使わない
         if (coachAI() && cid === 'sandWall') { // 砂壁：敵が自分のアバターの近く（3マス以内）に来てから。早く置くと崩れて意味がない
           const av = own(me).find(isAv), near = av && G.units && Object.values(G.units).some(e => !e.dead && !e.hidden && e.owner !== me && !isAv(e) && !abU(e, 'flight') && Math.max(Math.abs(e.x - av.x), Math.abs(e.y - av.y)) <= 3);
           if (!near) return;
