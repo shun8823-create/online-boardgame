@@ -224,7 +224,6 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const x = BEGC.restore(s); if (BEG.kind === 'lesson') BEGC.Coach.setState(x);
     UI.sel = null; UI.selHand = null; UI.pk = null; BEG.ended = false; UI.render(); paintCoach(); UI.toast('1手戻しました');
   }
-  wrap(UI, 'turnOverlay', function (o, ...a) { if (BEG.on && BEG.kind === 'lesson') return Promise.resolve(); return o.apply(this, a); });
   wrap(UI, 'gameOver', function (o, w) {
     if (BEG.on && BEG.kind === 'lesson') { afterCoach(); return; }
     const r = o.call(this, w);

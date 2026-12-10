@@ -54,7 +54,7 @@ const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えな�
 // 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。
 const ORDER_MOVES = [   // [動かすカード, 'after'|'before', 基準カード]（記載順に適用）
   ['killerTiger', 'after', 'blackWolf'], ['sahagin', 'before', 'merfolk'], ['hobGob', 'after', 'normalGob'], ['gobWiz', 'after', 'hobGob'],
-  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'tkMutate']];
+  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'fairyDance']];
 let _cardPos = null;
 function cardPos() {
   if (_cardPos) return _cardPos;
@@ -122,7 +122,7 @@ function cardHTML(cid, o = {}) {
   if (c.kind === 'item' && c.sell != null) stats += chipH('sell', '売値', c.sell === 0 && !c.noSell ? 0 : c.sell);
   let text = '';
   if (c.cond) text += `<div class="c-cond"><b>発動条件</b> ${esc(c.cond)}</div>`;
-  text += c.txt.map((t, i) => { const k = kwOf(t); return k ? `<p class="kwp"><button type="button" class="kw" data-kw="${cid}|${i}">「${esc(k)}」</button></p>` : `<p>${inlKw(stTxt(esc(t)))}</p>`; }).join('');
+  text += c.txt.map((t, i) => { const k = kwOf(t); if (k && c.txt.some((u, j) => j !== i && !kwOf(u) && u.includes('「' + k + '」'))) return ''; /* 本文中の同じ語（闘争心の「ハンティング」・レッドドラゴンブレスの「焼却」）から説明が開けるので、後ろの重複した欄は出さない */ return k ? `<p class="kwp"><button type="button" class="kw" data-kw="${cid}|${i}">「${esc(k)}」</button></p>` : `<p>${inlKw(stTxt(esc(t)))}</p>`; }).join('');
   const attrs = (o.uid ? ` data-uid="${o.uid}"` : '');
   return `<div class="card ${c.angel ? 'rankA' : 'rank' + c.rank} k-${c.kind} ${o.cls || ''}" data-card="${cid}"${attrs}><div class="c-head"><span class="c-name">${esc(c.name)}</span><span class="c-rank">${c.angel ? 'AC' + c.ac : 'R' + c.rank}</span></div><div class="c-art${artImgUrl(cid) ? ' img' : ''}">${artSVG(cid)}</div><div class="c-type">${esc(type)}</div><div class="c-text">${text}</div><div class="c-stats">${stats}</div></div>`;
 }
