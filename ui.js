@@ -456,7 +456,11 @@ function lapWarnToast() {
   if (UI._lapKey === key) return; UI._lapKey = key;
   if (ws.length) { try { UI.toast('⚠ 警告：' + ws.map(q => q.name).join('・') + 'のデッキが0枚です。次のドローで二周目に入ります（全キャラが「狂乱」を得る）'); } catch (e) { } }
 }
-function renderBattle() {
+function renderBattle() {   // レッスンの盤を準備している間は、山札から引いた関係のない手札を描かない（一瞬映り込むため）
+  if (BEG.loading && G && G.players[0]) { const h = G.players[0].hand; G.players[0].hand = []; try { return renderBattle0(); } finally { G.players[0].hand = h; } }
+  return renderBattle0();
+}
+function renderBattle0() {
   lapWarnToast();
   const pcv = PCV(), hh = !pcv && UI.hideHand; // パソコンでは盤上の選択中、手札を一時的に隠して盤を広く見せる
   if (!G) { $('#app').innerHTML = '<h2>対戦</h2><p class="note">「対戦」メニューから対戦を開始してください。</p>'; return; }
@@ -496,7 +500,7 @@ function renderBattle() {
   <button class="btn main" data-act="toAction" ${G.phase === 'main' && mineTurn ? '' : 'disabled'}>アクションステップへ</button><button class="btn endturn" data-act="endTurn" ${(G.phase === 'main' || G.phase === 'action') && mineTurn ? '' : 'disabled'}>ターン終了</button>
   ${pcv ? '' : `<button class="btn ${UI.hideHand ? 'on' : ''}" data-act="togHand">${UI.hideHand ? '🃏手札を表示' : '🃏手札を隠す'}</button>`}<button class="btn" data-act="grave" data-i="0">先行墓地(${G.players[0].grave.length})</button><button class="btn" data-act="grave" data-i="1">後攻墓地(${G.players[1].grave.length})</button><button class="btn danger" data-act="giveup" ${mineTurn ? '' : 'disabled'}>投了</button></div>${UI.wait ? `<div id="waitfloat">⏳ ${esc(UI.wait)}</div>` : ''}
   <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note mob-only" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div>${G.lap || (G.assault && G.assault.turn === G.turn) ? `<div class="note" style="margin-bottom:4px">${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div>` : ''}<div class="foer2row"><button class="btn sm" data-act="foeR2">🔍 相手のカード情報</button>${ONL && ONL.ai ? `<button class="btn sm ffbtn ${UI.ffwd ? 'on' : ''}" data-act="ffwd">⏩ 早送り${UI.ffwd ? '：ON' : ''}</button>` : ''}</div>
-  <div class="boardwrap"><div class="rowlabels">${[0, 1, 2, 3, 4, 5, 6].map(ry => `<span>${String.fromCharCode(65 + (flip ? 6 - ry : ry))}</span>`).join('')}</div><div class="board${flip ? ' flip' : ''}">${cells}</div><div></div><div class="collabels">${[0, 1, 2, 3, 4, 5, 6].map(rx => `<span>${(flip ? 6 - rx : rx) + 1}</span>`).join('')}</div></div>${zoneLeg ? `<div class="zlegs">${zoneLeg}</div>` : ''}
+  <div class="boardwrap"><div class="rowlabels">${[0, 1, 2, 3, 4, 5, 6].map(ry => `<span>${String.fromCharCode(65 + (flip ? 6 - ry : ry))}</span>`).join('')}</div><div class="board${flip ? ' flip' : ''}">${cells}</div><div></div><div class="collabels">${[0, 1, 2, 3, 4, 5, 6].map(rx => `<span>${(flip ? 6 - rx : rx) + 1}</span>`).join('')}</div>${zoneLeg ? `<div class="zlegs">${zoneLeg}</div>` : ''}</div>
   <div class="note mob-only" style="margin-top:4px">自分（${p.name}）：手札${p.hand.length}枚　山札${p.deck.length}枚　墓地${p.grave.length}枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
   <div class="bside"><div id="hovp"></div>${pkp}${selp}<div class="panel desk-only logp"><b class="serif">戦況ログ</b><div class="log">${G.log.slice(0, 60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>${pcv ? handPC : ''}</div>
   ${pcv ? '' : `<div class="bhand ${hh ? 'hid' : ''}"><h3 style="margin:0 0 2px">${p.name}の手札（${p.hand.length}）${hh ? `<span class="note">　${UI.hideHand ? '非表示中' : '選択中のため一時的に非表示'}</span>` : ''}</h3>${hh ? '' : `<div class="hand">${hand}</div>`}</div>`}
@@ -632,16 +636,17 @@ function showHandSheet(i) {
 function showFoeR2(tab) { // 相手のカード情報：「R2カード」（デッキのキャラ以外のランク2）と「手札の奥義」を分けて見る
   tab = tab === 'ougi' || tab === 'curse' ? tab : 'r2';
   const o = G.players[1 - VW()], el = $('#modal'), cnt = {};
-  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button><button class="btn sm${tab === 'curse' ? ' main' : ''}" data-act="foeR2" data-tab="curse">手札の呪い</button></div>`;
+  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button><button class="btn sm${tab === 'curse' ? ' main' : ''}" data-act="foeR2" data-tab="curse">相手の呪い</button></div>`;
   let body;
   if (tab === 'r2') {
     o.deckList.forEach(c => { if (CARDS[c].kind !== 'char' && CARDS[c].rank === 2) cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);
     body = `<h3>${esc(o.name)}のデッキのランク2カード（キャラ以外）</h3><p class="note">デッキに入っているカードの一覧です。いま手札にあるか、山札・墓地のどこにあるかは分かりません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">キャラ以外のランク2カードは入っていません</p>'}</div>`;
-  } else if (tab === 'curse') {
-    o.hand.forEach(c => { if (CARDS[c].kind === 'curse') cnt[c] = (cnt[c] || 0) + 1; });
-    const ids = Object.keys(cnt);
-    body = `<h3>${esc(o.name)}の手札にある呪い</h3><p class="note">いま相手の手札にある呪いです。それ以外の手札は見えません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手の手札に呪いはありません</p>'}</div>`;
+  } else if (tab === 'curse') {   // 相手に与えた呪い（山札・手札・墓地にあるもの。解呪されたものはデッキ外へ送られるので含めない）
+    const where = {};
+    for (const [k, nm] of [['deck', '山札'], ['hand', '手札'], ['grave', '墓地']]) for (const c of o[k]) if (CARDS[c].kind === 'curse') { cnt[c] = (cnt[c] || 0) + 1; (where[c] = where[c] || { 山札: 0, 手札: 0, 墓地: 0 })[nm]++; }
+    const ids = Object.keys(cnt), total = ids.reduce((a, c) => a + cnt[c], 0);
+    body = `<h3>${esc(o.name)}の呪い（合計 ${total}枚）</h3><p class="note">${esc(o.name)}に与えた呪いの種類と枚数です。解呪された呪いはデッキ外へ送られるため、含みません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px;font-size:15px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手に与えている呪いはありません</p>'}</div>`;
   } else {
     o.hand.forEach(c => { if (CARDS[c].token && CARDS[c].kind === 'tech') cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);
@@ -666,7 +671,7 @@ function onCell(x, y) {
   if (!G || G.over != null) return;
   if (UI.pk) {
     const pk = UI.pk, k = x + ',' + y;
-    if (!pk.o.cells.some(c => c[0] === x && c[1] === y)) return;
+    if (!pk.o.cells.some(c => c[0] === x && c[1] === y)) { if (pk.o.lockMsg) UI.toast(pk.o.lockMsg); return; }
     if (!pk.o.multi) return finishPick([[x, y]]);
     const i = pk.sel.findIndex(c => c[0] === x && c[1] === y);
     if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push([x, y]);
@@ -1184,7 +1189,9 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
 
   /* ===== 入門メニュー ===== */
   const stageOpen = i => i === 0 || !!(prog.stages[BEG_STAGES[i - 1].id] && prog.stages[BEG_STAGES[i - 1].id].clear);
-  const decksOpen = () => prog.unlocked.filter(id => PRESETS.some(p => p.id === id));
+  // 開放済みのデッキ＝最初から使える王道デッキ＋クリア済みのクエストの開放分（保存された「開放済み」の古い値は使わない：クエストの順番を入れ替える前の記録に、まだクリアしていないデッキが残っていたため）
+  const begUnlocked = () => { const s = new Set(['p_oudo']); for (const st of BEG_STAGES) if (st.unlock && prog.stages[st.id] && prog.stages[st.id].clear) s.add(st.unlock); return [...s]; };
+  const decksOpen = () => begUnlocked().filter(id => PRESETS.some(p => p.id === id));
   function questHTML() {
     const lock = deckLocked(), rs = BEGC.loadResume();
     const cleared = BEG_STAGES.filter(s => prog.stages[s.id] && prog.stages[s.id].clear).length;
@@ -1223,8 +1230,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   /* 所持中のカード＝クエストで開放済みのデッキ（初期は王道・ゴブリン、S3クリアでワイルド）に入っているカード。
      どのデッキにも入っていないカードは今のところ未所持。クエストを追加したら、開放するデッキ（unlock）や、ここの判定を拡張する */
   const GATED = { p_gob: 'S3' };   // 開放されるまで自分では使えないデッキ（ゴブリンデッキ：S3クリアで開放）
-  window.begDeckLocked = id => !!GATED[id] && !prog.unlocked.includes(id);
-  window.begOwned = id => PRESETS.some(p => prog.unlocked.includes(p.id) && (p.list[id] || 0) > 0);
+  window.begDeckLocked = id => !!GATED[id] && !begUnlocked().includes(id);
+  window.begOwned = id => PRESETS.some(p => begUnlocked().includes(p.id) && (p.list[id] || 0) > 0);
   function renderBeg() {
     const lock = deckLocked();
     const doneL = BEG_LESSONS.filter(l => prog.lessons[l.id]).length;
@@ -1324,9 +1331,9 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (deckLocked()) return UI.toast('対戦中です。決着がつくまで始められません');
     const L = BEG_LESSONS.find(l => l.id === id); if (!L) return;
     { const li = BEG_LESSONS.indexOf(L); if (!lessonOpen(li)) return UI.toast('前のレッスンを完了すると進めます'); }
-    begin('lesson', id); BEG.hints = false; BEG.seat = 0; ONL = mkONL(0); AI.sides = new Set(); BEGC.Coach.start(L);
+    begin('lesson', id); BEG.loading = true; BEG.hints = false; BEG.seat = 0; ONL = mkONL(0); AI.sides = new Set(); BEGC.Coach.start(L);
     BEGC.applySetup(L.setup, ['p_oudo', 'p_gob']); G.players[1].name = '相手'; screen = 'battle'; show();
-    await startTurn(0); await BEGC.lessonBoard(L.setup); UI.busy = false; UI.render(); runLoop(); paintCoach();
+    try { await startTurn(0); await BEGC.lessonBoard(L.setup); } finally { BEG.loading = false; } UI.busy = false; UI.render(); runLoop(); paintCoach();
   }
   async function startStage(id) {
     if (deckLocked()) return UI.toast('対戦中です。決着がつくまで始められません');
@@ -1386,6 +1393,18 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     const x = BEGC.restore(s); if (BEG.kind === 'lesson') BEGC.Coach.setState(x);
     UI.sel = null; UI.selHand = null; UI.pk = null; BEG.ended = false; UI.render(); paintCoach(); UI.toast('1手戻しました');
   }
+  // 砂壁などの「置くマスを選ぶ」場面で、そのステップが指定したマス（hl.cells）以外には置けないようにする（lockPlace を付けたステップのみ。L7）
+  wrap(UI, 'pickBoard', async function (o, a) {
+    const s = BEG.on && BEG.kind === 'lesson' ? BEGC.Coach.cur() : null;
+    if (s && s.lockPlace && s.hl && s.hl.cells && a && a.kind === 'place') {
+      const ok = s.hl.cells.map(c => c.join(',')), cells = (a.cells || []).filter(c => ok.includes(c.join(',')));
+      if (cells.length) {
+        const r = await o.call(this, { ...a, cells, lockMsg: 'ここには置けません。光っているマスに置きましょう' });
+        return r && r.every(c => ok.includes(c.join(','))) ? r : null;
+      }
+    }
+    return o.call(this, a);
+  });
   wrap(UI, 'gameOver', function (o, w) {
     if (BEG.on && BEG.kind === 'lesson') { afterCoach(); return; }
     const r = o.call(this, w);
@@ -1398,8 +1417,8 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
   function onStageEnd(w) {
     BEGC.clearResume(); const won = w === BEG.seat, st = BEG_STAGES.find(s => s.id === BEG.id); let msg = '';
     if (won && st) {
-      const first = !(prog.stages[st.id] && prog.stages[st.id].clear); prog.stages[st.id] = { clear: true, turns: G.turn, at: Date.now(), deck: BEG.meDeck };
-      if (st.unlock && !prog.unlocked.includes(st.unlock)) { prog.unlocked.push(st.unlock); msg = `🎉 「${deckName(st.unlock)}」が開放されました！`; }
+      const begUnlockedBefore = begUnlocked(); const first = !(prog.stages[st.id] && prog.stages[st.id].clear); prog.stages[st.id] = { clear: true, turns: G.turn, at: Date.now(), deck: BEG.meDeck };
+      if (st.unlock && !begUnlockedBefore.includes(st.unlock)) { prog.unlocked.push(st.unlock); msg = `🎉 「${deckName(st.unlock)}」が開放されました！`; }
       saveP();
     }
     const box = document.querySelector('#gameover .gobox'); if (!box) return;
@@ -1444,7 +1463,7 @@ const BEG = { on: false, kind: null, id: null, seat: 0, hints: false, shop: true
     if (!(BEG.on && BEG.kind === 'lesson' && screen === 'battle' && G)) return; const s = BEGC.Coach.cur(); if (!s || !s.hl) return;
     if (s.hl.cells) for (const [x, y] of s.hl.cells) { const n = document.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`); if (n) n.classList.add('coachhl'); }
     if (s.hl.card) { const hand = G.players[0].hand; document.querySelectorAll('.hcard[data-i]').forEach(n => { if (hand[+n.dataset.i] === s.hl.card) n.classList.add('coachhl'); }); } // カードIDで光らせる（選択中に手札の並びがずれても別のカードは光らない）
-    if (s.hl.hand != null) document.querySelectorAll(`.hcard[data-i="${s.hl.hand}"]`).forEach(n => n.classList.add('coachhl'));
+    if (s.hl.hand != null && !UI.pk && !UI.busy) document.querySelectorAll(`.hcard[data-i="${s.hl.hand}"]`).forEach(n => n.classList.add('coachhl'));
     if (s.hl.btn) document.querySelectorAll(`[data-act="${s.hl.btn}"]`).forEach(n => n.classList.add('coachhl'));
   }
   const assistOn = () => prog.assist && !BEG.on && !!G && screen === 'battle' && G.over == null;

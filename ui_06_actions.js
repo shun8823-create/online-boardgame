@@ -8,7 +8,7 @@ function onCell(x, y) {
   if (!G || G.over != null) return;
   if (UI.pk) {
     const pk = UI.pk, k = x + ',' + y;
-    if (!pk.o.cells.some(c => c[0] === x && c[1] === y)) return;
+    if (!pk.o.cells.some(c => c[0] === x && c[1] === y)) { if (pk.o.lockMsg) UI.toast(pk.o.lockMsg); return; }
     if (!pk.o.multi) return finishPick([[x, y]]);
     const i = pk.sel.findIndex(c => c[0] === x && c[1] === y);
     if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push([x, y]);

@@ -123,16 +123,17 @@ function showHandSheet(i) {
 function showFoeR2(tab) { // 相手のカード情報：「R2カード」（デッキのキャラ以外のランク2）と「手札の奥義」を分けて見る
   tab = tab === 'ougi' || tab === 'curse' ? tab : 'r2';
   const o = G.players[1 - VW()], el = $('#modal'), cnt = {};
-  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button><button class="btn sm${tab === 'curse' ? ' main' : ''}" data-act="foeR2" data-tab="curse">手札の呪い</button></div>`;
+  const tabs = `<div class="bar" style="justify-content:flex-start;margin-bottom:6px"><button class="btn sm${tab === 'r2' ? ' main' : ''}" data-act="foeR2" data-tab="r2">R2カード</button><button class="btn sm${tab === 'ougi' ? ' main' : ''}" data-act="foeR2" data-tab="ougi">手札の奥義</button><button class="btn sm${tab === 'curse' ? ' main' : ''}" data-act="foeR2" data-tab="curse">相手の呪い</button></div>`;
   let body;
   if (tab === 'r2') {
     o.deckList.forEach(c => { if (CARDS[c].kind !== 'char' && CARDS[c].rank === 2) cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);
     body = `<h3>${esc(o.name)}のデッキのランク2カード（キャラ以外）</h3><p class="note">デッキに入っているカードの一覧です。いま手札にあるか、山札・墓地のどこにあるかは分かりません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">キャラ以外のランク2カードは入っていません</p>'}</div>`;
-  } else if (tab === 'curse') {
-    o.hand.forEach(c => { if (CARDS[c].kind === 'curse') cnt[c] = (cnt[c] || 0) + 1; });
-    const ids = Object.keys(cnt);
-    body = `<h3>${esc(o.name)}の手札にある呪い</h3><p class="note">いま相手の手札にある呪いです。それ以外の手札は見えません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手の手札に呪いはありません</p>'}</div>`;
+  } else if (tab === 'curse') {   // 相手に与えた呪い（山札・手札・墓地にあるもの。解呪されたものはデッキ外へ送られるので含めない）
+    const where = {};
+    for (const [k, nm] of [['deck', '山札'], ['hand', '手札'], ['grave', '墓地']]) for (const c of o[k]) if (CARDS[c].kind === 'curse') { cnt[c] = (cnt[c] || 0) + 1; (where[c] = where[c] || { 山札: 0, 手札: 0, 墓地: 0 })[nm]++; }
+    const ids = Object.keys(cnt), total = ids.reduce((a, c) => a + cnt[c], 0);
+    body = `<h3>${esc(o.name)}の呪い（合計 ${total}枚）</h3><p class="note">${esc(o.name)}に与えた呪いの種類と枚数です。解呪された呪いはデッキ外へ送られるため、含みません。</p><div class="grid">${ids.map(c => `<div style="position:relative">${cardHTML(c, { cls: 'sm' })}<b class="badge" style="position:absolute;right:2px;top:2px;font-size:15px">×${cnt[c]}</b></div>`).join('') || '<p class="note">相手に与えている呪いはありません</p>'}</div>`;
   } else {
     o.hand.forEach(c => { if (CARDS[c].token && CARDS[c].kind === 'tech') cnt[c] = (cnt[c] || 0) + 1; });
     const ids = Object.keys(cnt);

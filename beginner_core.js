@@ -101,6 +101,8 @@ const BEGC = (() => {
   async function lessonBoard(sp) { // newGame 済みの盤を、レッスン用の固定配置にする（startTurn の後に呼ぶ）
     if (sp.keep) { // 盤・砂壁をそのまま残して「次の自分のターン」にする：味方のSC・行動済みを戻し、相手側は動かさない
       for (const u of Object.values(G.units)) if (u.owner === 0 && !u.dead) { u.sc = CARDS[u.cid].sc; u.spc = CARDS[u.cid].spc; u.acted = 0; }
+      G.players[0].hand = [...(sp.hand || [])]; G.turn += 2; G.players[0].count++; G.active = 0; // 「次の自分のターン」：ターン数を進める
+      if (UI.turnOverlay) await UI.turnOverlay(G.players[0]);
       G.phase = sp.phase || 'action'; return;
     }
     if (sp.fresh) { for (const u of Object.values(G.units)) if (!isAv(u)) { u.dead = true; delete G.units[u.uid]; } G.walls = {}; for (const u of Object.values(G.units)) if (isAv(u)) { const c = CARDS[u.cid]; u.sc = c.sc; u.spc = c.spc; u.acted = 0; } }
