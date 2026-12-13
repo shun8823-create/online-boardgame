@@ -48,7 +48,7 @@ const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all
 const B = { id: null, name: '新しいデッキ', kind: 'my', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all' } };
 const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
 const STATUS_ICON = { burn: '🔥', chill: '❄', frost: '🧊', poison: '☠', venom: '☠☠', petrify: '🪨', paralyze: '⚡' };
-const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
+const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）。重ねがけするごとに、LPの減少値が500ずつ増える（2重でLP-1000、3重でLP-1500…）。SCの減少値は変わらない（SC-1のまま）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
 
 // カードの並び順（カード一覧・デッキ構築・デッキ表示で共通）：種類 → ランク → 名前。
 // 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。

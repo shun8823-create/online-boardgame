@@ -48,7 +48,7 @@ const F = { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all
 const B = { id: null, name: '新しいデッキ', kind: 'my', list: {}, F: { kind: 'all', rank: 'all', race: 'all', attr: 'all', q: '', own: 'all' } };
 const PREP = { a: 'p_oudo', b: 'p_gob', me: 'p_oudo', ai: 'p_gob', seat: 0 };
 const STATUS_ICON = { burn: '🔥', chill: '❄', frost: '🧊', poison: '☠', venom: '☠☠', petrify: '🪨', paralyze: '⚡' };
-const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
+const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えない（2回行動でも2回目の行動はできない）', burn: 'やけど：回復効果のLP増加が750減る', chill: 'しもやけ：回復効果のLP増加が500減る', frost: '凍傷：回復効果のLP増加が1000減り、LPが2000下がる（ターン終了時に回復しない）', poison: '毒：LP-500・SC-1（ターン終了時に回復しない）。重ねがけするごとに、LPの減少値が500ずつ増える（2重でLP-1000、3重でLP-1500…）。SCの減少値は変わらない（SC-1のまま）', venom: '猛毒：LP-1500・SC-2（ターン終了時に回復しない）', petrify: '石化：SC・SpCを消費する行動や効果を使えない' };
 
 // カードの並び順（カード一覧・デッキ構築・デッキ表示で共通）：種類 → ランク → 名前。
 // 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。
@@ -413,10 +413,14 @@ function tkTags(u) {
   const M = { frenzy: '🌀狂', ambush: '🗡奇', chase: '🎯追', mutate: '✖斜' };
   return Object.keys(u.tk).filter(k => M[k] && u.tk[k].some(n => n >= G.players[u.owner].count)).map(k => `<span title="${k}">${M[k]}</span>`).join('');
 }
+function setHTML(t, x, y, mini) { // 自分が設置した伏せたスペル（潜伏と同じ半透明の表示。文字の表記は付けない）
+  const c = CARDS[t.spell];
+  return mini ? `<div class="setmini" data-card="${t.spell}" data-set="${x},${y}">${artSVG(t.spell)}</div>` : `<div class="unit rk${c.rank || 1} mine o${t.owner} hid setsp" data-card="${t.spell}" data-set="${x},${y}"><div class="uart">${artSVG(t.spell)}</div></div>`;
+}
 function unitHTML(u) {
   const c = CARDS[u.cid], mineU = u.owner === VW();
   if (u.hidden && !mineU) return `<div class="unit fh foe o${u.owner} ${u.marked ? 'mk' : ''}">${u.marked ? '👁' : '?'}</div>`;
-  const st = statusList(u).map(k => STATUS_ICON[k]).join('');
+  const st = statusList(u).map(k => k === 'poison' && u.st.poison > 1 ? STATUS_ICON[k] + '×' + u.st.poison : STATUS_ICON[k]).join('');
   const aa = armorTotal(u) > 0 ? `<span class="armor">装甲${armorTotal(u)}</span>` : '';
   const eq = (u.weapon ? '⚔' : '') + u.attach.map(a => ({ shiftForm: '↗', windSlash: '🌀', fightSpirit: '🐾', redDragonBreath: '🔥' }[a.cid])).join('') + tkTags(u) + (abU(u, 'incinerate') ? '🔥' : '');
   return `<div class="unit rk${c.rank || 1} ${mineU ? 'mine' : 'foe'} o${u.owner} ${u.hidden ? 'hid' : ''}" data-card="${u.cid}" data-uid="${u.uid}"><div class="uart">${artSVG(u.cid)}</div>${u.hidden ? `<div class="un">${u.sanct ? '聖域' : '潜伏'}${u.marked ? '👁' : ''}</div>` : ''}<div class="stat">${st}${eq}</div><div class="us">${chip('LP', u.lp, baseLP(u))}${chip('OP', OP(u), c.op)}${chip('DP', DP(u), c.dp)}${chip('SC', u.sc, baseSC(u))}${chip('SpC', u.spc, baseSpC(u))}${baseRSpC(u) ? chip('耐', u.rspc || 0, baseRSpC(u)) : ''}${isAv(u) ? chip('移', avLeft(u), avMax(u)) : ''}${aa}</div></div>`;
@@ -474,8 +478,9 @@ function renderBattle0() {
   for (let ry = 0; ry < 7; ry++) for (let rx = 0; rx < 7; rx++) {
     const x = flip ? 6 - rx : rx, y = flip ? 6 - ry : ry;
     const t = at(x, y), w = wallAt(x, y), row = rowOf(VW(), y), hb = t && !t.hidden ? hiddenAt(x, y) : []; const ftr = (G.traps && G.traps[x + ',' + y] && G.traps[x + ',' + y].hidden && G.traps[x + ',' + y].owner !== VW()) ? G.traps[x + ',' + y] : null;
+    const sp = G.traps && G.traps[x + ',' + y] && G.traps[x + ',' + y].spell && G.traps[x + ',' + y].owner === VW() ? G.traps[x + ',' + y] : null; // 自分が設置した伏せたスペル
     const acted = t && t.owner === VW() && actionsDone(t) ? ' acted' : '';
-    const inc = incin[x + ',' + y]; cells += `<div class="cell t-${terrOfRow(row)} ${hl[x + ',' + y] || ''}${UI.tgtMark && UI.tgtMark.cells.includes(x + ',' + y) && (u0 => u0 && !u0.dead)(at(x, y)) ? ' tgtmark' : ''}${acted}${inc != null ? ' incin' : ''}${zSea(y) ? ' z-sea' : ''}${zIns(y) ? ' z-ins' : ''}" data-act="cell" data-x="${x}" data-y="${y}" title="${coord(x, y)}">${w ? `<div class="wall">砂壁</div>` : ''}${inc != null ? `<span class="incfx ${inc === VW() ? '' : 'foe'}" title="焼却：このマスの相手キャラクターはLPを減らされ、設置カードは壊される">🔥</span>` : ''}${G.traps && G.traps[x + ',' + y] && !(G.traps[x + ',' + y].hidden && G.traps[x + ',' + y].owner !== VW()) ? `<span class="sbadge trap ${G.traps[x + ',' + y].owner === VW() ? '' : 'foe'}" title="${G.traps[x + ',' + y].hidden ? '非公開カード' : '棘付きトラップ'}">${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].marked ? '👁' : '▲') : '⚠'}</span>` : ''}${G.sanctuaries && G.sanctuaries[x + ',' + y] ? `<span class="sbadge ${G.sanctuaries[x + ',' + y].owner === VW() ? '' : 'foe'}" title="マジックサンクチュアリ">✦</span>` : ''}${t ? unitHTML(t) : (ftr ? `<div class="unit fh foe ${ftr.marked ? 'mk' : ''}">${ftr.marked ? '👁' : '?'}</div>` : '')}${t && !t.hidden && ftr ? `<span class="hbadge foe">${ftr.marked ? '👁' : '?'}</span>` : ''}${hb.map(h => `<span class="hbadge ${h.owner === VW() ? '' : 'foe'}">${h.marked ? '👁' : h.owner === VW() ? '潜' : '?'}</span>`).join('')}</div>`;
+    const inc = incin[x + ',' + y]; cells += `<div class="cell t-${terrOfRow(row)} ${hl[x + ',' + y] || ''}${UI.tgtMark && UI.tgtMark.cells.includes(x + ',' + y) && (u0 => u0 && !u0.dead)(at(x, y)) ? ' tgtmark' : ''}${acted}${inc != null ? ' incin' : ''}${zSea(y) ? ' z-sea' : ''}${zIns(y) ? ' z-ins' : ''}" data-act="cell" data-x="${x}" data-y="${y}" title="${coord(x, y)}">${w ? `<div class="wall">砂壁</div>` : ''}${inc != null ? `<span class="incfx ${inc === VW() ? '' : 'foe'}" title="焼却：このマスの相手キャラクターはLPを減らされ、設置カードは壊される">🔥</span>` : ''}${G.traps && G.traps[x + ',' + y] && !G.traps[x + ',' + y].spell && !(G.traps[x + ',' + y].hidden && G.traps[x + ',' + y].owner !== VW()) ? `<span class="sbadge trap ${G.traps[x + ',' + y].owner === VW() ? '' : 'foe'}" title="${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].spell && G.traps[x + ',' + y].owner === VW() ? '設置中のスペル：' + CARDS[G.traps[x + ',' + y].spell].name : '非公開カード') : '棘付きトラップ'}">${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].marked ? '👁' : '▲') : '⚠'}</span>` : ''}${G.sanctuaries && G.sanctuaries[x + ',' + y] ? `<span class="sbadge ${G.sanctuaries[x + ',' + y].owner === VW() ? '' : 'foe'}" title="マジックサンクチュアリ">✦</span>` : ''}${t ? unitHTML(t) : (ftr ? `<div class="unit fh foe ${ftr.marked ? 'mk' : ''}">${ftr.marked ? '👁' : '?'}</div>` : (sp ? setHTML(sp, x, y) : ''))}${t && sp ? setHTML(sp, x, y, true) : ''}${t && !t.hidden && ftr && !ftr.spell ? `<span class="hbadge foe">${ftr.marked ? '👁' : '?'}</span>` : ''}${hb.map(h => `<span class="hbadge ${h.owner === VW() ? '' : 'foe'}">${h.marked ? '👁' : h.owner === VW() ? '潜' : '?'}</span>`).join('')}</div>`;
   }
   const phaseName = { start: '—', draw: 'ドロー', main: 'メインステップ', action: 'アクションステップ' }[G.phase];
   const showHand = ONL ? true : G.phase !== 'start';
@@ -501,10 +506,10 @@ function renderBattle0() {
   ${!pcv && ONL && ONL.ai ? `<button class="btn ffbtn ${UI.ffwd ? 'on' : ''}" data-act="ffwd">⏩ 早送り${UI.ffwd ? '：ON' : ''}</button>` : ''}<button class="btn" data-act="grave" data-i="0">先行墓地(${G.players[0].grave.length})</button><button class="btn" data-act="grave" data-i="1">後攻墓地(${G.players[1].grave.length})</button><button class="btn danger" data-act="giveup" ${mineTurn ? '' : 'disabled'}>投了</button></div>${UI.wait ? `<div id="waitfloat">⏳ ${esc(UI.wait)}</div>` : ''}
   <div class="battle ${hh ? 'nohand' : ''}"><div class="bmain">${pkf}<div class="note mob-only" style="margin-bottom:4px">相手（${o.name}）：手札${o.hand.length}枚　山札${o.deck.length}枚　墓地${o.grave.length}枚　<b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div>${G.lap || (G.assault && G.assault.turn === G.turn) ? `<div class="note" style="margin-bottom:4px">${G.lap ? '<b class="lapb">🔥二周目：全キャラ狂乱・移動SC-1（アバター除く）</b>' : ''}${G.assault && G.assault.turn === G.turn ? `　<b class="warn">突撃司令：種族「${G.assault.race}」は必ず前進</b>` : ''}</div>` : ''}<div class="foer2row">${zoneLeg ? `<div class="zlegs">${zoneLeg}</div>` : ''}<button class="btn sm" data-act="foeR2">🔍 相手のカード情報</button>${pcv && ONL && ONL.ai ? `<button class="btn sm ffbtn ${UI.ffwd ? 'on' : ''}" data-act="ffwd">⏩ 早送り${UI.ffwd ? '：ON' : ''}</button>` : ''}</div>
   <div class="boardwrap"><div class="rowlabels">${[0, 1, 2, 3, 4, 5, 6].map(ry => `<span>${String.fromCharCode(65 + (flip ? 6 - ry : ry))}</span>`).join('')}</div><div class="board${flip ? ' flip' : ''}">${cells}</div><div></div><div class="collabels">${[0, 1, 2, 3, 4, 5, 6].map(rx => `<span>${(flip ? 6 - rx : rx) + 1}</span>`).join('')}</div></div>
-  <div class="note mob-only" style="margin-top:4px">自分（${p.name}）：手札${p.hand.length}枚　山札${p.deck.length}枚　墓地${p.grave.length}枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
+  <div class="note mob-only" style="margin-top:4px">自分（${p.name}）：手札${p.hand.length}枚　山札${p.deck.length}枚　墓地${p.grave.length}枚　非公開${hiddenCards(p.i).length}/5枚　<b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b>　配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div></div>
   <div class="bside"><div id="hovp"></div>${pkp}${selp}<div class="panel desk-only logp"><b class="serif">戦況ログ</b><div class="log">${G.log.slice(0, 60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>${pcv ? handPC : ''}</div>
   ${pcv ? '' : `<div class="bhand ${hh ? 'hid' : ''}"><h3 style="margin:0 0 2px">${p.name}の手札（${p.hand.length}）${hh ? `<span class="note">　${UI.hideHand ? '非表示中' : '選択中のため一時的に非表示'}</span>` : ''}</h3>${hh ? '' : `<div class="hand">${hand}</div>`}</div>`}
-  <div class="bshop"><div class="panel desk-only binfo"><b class="serif">自分（${p.name}）</b><div class="kv">山札${p.deck.length}／墓地${p.grave.length}／手札${p.hand.length}<br><b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b><br>配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div><hr style="border:0;border-top:1px solid #3a4046"><b class="serif">相手（${o.name}）</b><div class="kv">山札${o.deck.length}／墓地${o.grave.length}／手札${o.hand.length}<br><b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div></div>${shopHTML(p, G.phase === 'main' && !UI.busy && mineTurn)}</div></div>
+  <div class="bshop"><div class="panel desk-only binfo"><b class="serif">自分（${p.name}）</b><div class="kv">山札${p.deck.length}／墓地${p.grave.length}／手札${p.hand.length}／非公開${hiddenCards(p.i).length}/5<br><b class="coin">💰${p.coins}</b>　<b class="spcount">スペル使用${p.spellsUsed}回</b>　<b class="spcount">AP${p.ap}</b>　<b class="spcount">アバター${avMv(p.i)}回</b><br>配置：通常${p.summons}/1${p.extra ? `＋増援${p.extra}` : ''}${p.goblinSlots ? `＋ゴブリン${p.goblinSlots}` : ''}</div><hr style="border:0;border-top:1px solid #3a4046"><b class="serif">相手（${o.name}）</b><div class="kv">山札${o.deck.length}／墓地${o.grave.length}／手札${o.hand.length}<br><b class="coin">💰${o.coins}</b>　<b class="spcount">スペル使用${o.spellsUsed}回</b>　<b class="spcount">AP${o.ap}</b>　<b class="spcount">アバター${avMv(o.i)}回</b></div></div>${shopHTML(p, G.phase === 'main' && !UI.busy && mineTurn)}</div></div>
   <details class="panel mob-only"><summary class="serif">ログ・山札 ${p.deck.length}枚・墓地 ${p.grave.length}枚・スペル使用 自${p.spellsUsed}／相${o.spellsUsed}・AP 自${p.ap}／相${o.ap}・アバター移動 自${avMv(p.i).slice(2)}／相${avMv(o.i).slice(2)}</summary><div class="log">${G.log.slice(0, 40).map(l => `<div>${esc(l)}</div>`).join('')}</div></details>`;
   paintTh(); pcEnhance();
 }
@@ -592,7 +597,7 @@ function eqBtns(u) {
 }
 function unitDetail(u) {
   const c = CARDS[u.cid];
-  const sts = statusList(u).map(k => `<button type="button" class="tag bad stbtn" data-st="${k}">${STATUS_ICON[k]} ${STATUS_NAME[k]}</button>`).join('') || '<span class="note">なし</span>';
+  const sts = statusList(u).map(k => `<button type="button" class="tag bad stbtn" data-st="${k}">${STATUS_ICON[k]} ${STATUS_NAME[k]}${k === 'poison' && u.st.poison > 1 ? '×' + u.st.poison : ''}</button>`).join('') || '<span class="note">なし</span>';
   const desc = statusList(u).map(k => `<div class="note">${STATUS_DESC[k]}</div>`).join('');
   const buffs = [];
   if (u.dpBonus) buffs.push(`生贄によるDP+${u.dpBonus}`);
@@ -679,6 +684,15 @@ function onCell(x, y) {
   }
   if (UI.busy || G.phase === 'start') return;
   let t = at(x, y);
+  { const sk = x + ',' + y, sp = G.traps && G.traps[sk], vis = t && !t.hidden ? t : null, hm = U().find(u => u.hidden && !u.dead && u.owner === VW() && u.x === x && u.y === y); // 伏せたスペルを選ぶと使用できる（メインステップのみ）
+    if (UI.skipSet) UI.skipSet = false; // 「キャラクターを選択」を選んだあとの再入場では、確認を出さない
+    else if (sp && sp.spell && sp.owner === VW() && G.phase === 'main' && G.active === VW()) { // メインステップ以外では、伏せたスペルは反応しない（移動などは通常どおり）
+      const un = vis || hm;
+      if (!un) return useSetAt(sk);
+      // 同じマスに2枚のカードが重なっているときは、どちらを使うか選ぶ
+      const sn = '設置スペル「' + CARDS[sp.spell].name + '」を使用', cn = 'キャラクター「' + CARDS[un.cid].name + '」を選択';
+      return localAsk('このマスには2枚のカードがあります。どちらにしますか？', [sn, cn, 'やめる']).then(a => { if (a === sn) { UI.sel = null; UI.selHand = null; doAct({ t: 'useSet', k: sk }); } else if (a === cn) { UI.skipSet = true; onCell(x, y); } });
+    } }
   const hMine = U().find(u => u.hidden && !u.dead && u.owner === VW() && u.x === x && u.y === y);
   if (hMine && (!t || t.owner !== VW() || t.hidden || UI.sel === t.uid)) t = hMine;
   if (UI.sel && G.units[UI.sel] && G.phase === 'action') {
@@ -723,7 +737,7 @@ function onClick(e) {
   switch (a) {
     case 'nav': screen = el.dataset.s; show(); break;
     case 'detail': showDetail(el.dataset.card); break;
-    case 'sheetPlay': $('#modal').style.display = 'none'; doAct({ t: 'play', i: +el.dataset.i }); break;
+    case 'sheetPlay': $('#modal').style.display = 'none'; playUI(+el.dataset.i); break;
     case 'eqdetail': $('#modal').style.display = 'none'; showDetail(el.dataset.wcid, null, +el.dataset.uid); break;
     case 'udetail': $('#modal').style.display = 'none'; showDetail(G.units[+el.dataset.uid].cid, +el.dataset.uid); break;
     case 'cardView': F.view = el.dataset.v === 'sm' ? 'sm' : 'full'; try { localStorage.setItem('bg_cardView_v1', F.view); } catch (e) { } renderCards(); break;
@@ -742,12 +756,12 @@ function onClick(e) {
     case 'start': startBattle(); break;
     case 'startAI': startAI(); break;
     case 'cell': onCell(+el.dataset.x, +el.dataset.y); break;
-    case 'hand': if (UI.pk || UI.busy || G.phase === 'start') break; if (MOB()) { showHandSheet(+el.dataset.i); break; } { const i = +el.dataset.i; if (UI.selHand === i && G.phase === 'main' && (!ONL || G.active === ONL.me)) doAct({ t: 'play', i }); else { UI.selHand = i; UI.sel = null; renderBattle(); } } break;
+    case 'hand': if (UI.pk || UI.busy || G.phase === 'start') break; if (MOB()) { showHandSheet(+el.dataset.i); break; } { const i = +el.dataset.i; if (UI.selHand === i && G.phase === 'main' && (!ONL || G.active === ONL.me)) playUI(i); else { UI.selHand = i; UI.sel = null; renderBattle(); } } break;
     case 'reveal': doAct({ t: 'reveal', uid: +el.dataset.uid }); break;
     case 'flame': doAct({ t: 'flame', uid: +el.dataset.uid }); break;
     case 'archer': doAct({ t: 'archer', uid: +el.dataset.uid }); break;
     case 'scout': doAct({ t: 'scout', uid: +el.dataset.uid }); break;
-    case 'play': { const i = UI.selHand; if (i != null) doAct({ t: 'play', i }); } break;
+    case 'play': { const i = UI.selHand; if (i != null) playUI(i); } break;
     case 'sell': { const i = UI.selHand; if (i != null) { UI.selHand = null; confirmSell(i); } } break;
     case 'sheetSell': $('#modal').style.display = 'none'; confirmSell(+el.dataset.i); break;
     case 'buy': { const k = +el.dataset.k, s = shopItems()[k]; if (!s) break; localAsk(`「${CARDS[s.cid].name}」を💰${s.price}で購入します。よろしいですか？`, ['購入する', 'やめる']).then(y => { if (y === '購入する') doAct({ t: 'buy', k }); }); } break;
@@ -796,6 +810,8 @@ async function execEv0(ev) {
     case 'sell': sellCard(ev.i); break;
     case 'buy': buyShop(ev.k); break;
     case 'move': { const u = G.units[ev.uid]; const mv = u && movesFor(u).find(m => m.x === ev.x && m.y === ev.y); if (mv) await doMove(u, mv); break; }
+    case 'setSpell': await setSpell(ev.i); break;
+    case 'useSet': await useSet(ev.k); break;
     case 'throw': { const u = G.units[ev.uid]; if (u) await monkeyThrow(u); break; }
     case 'angelFetch': { const u = G.units[ev.uid]; if (u) await angelFetchAct(u); break; }
     case 'frenzyGet': { const u = G.units[ev.uid]; if (u) await frenzyGetAct(u); break; }
@@ -812,6 +828,19 @@ async function execEv0(ev) {
     case 'giveup': if (G.over == null) { G.over = 1 - G.active; log(`${cur().name}が投了した`); } if (UI.gameOver) UI.gameOver(G.over); break;
   }
   await flushBreeze();
+}
+function playUI(i) { // スペルは「使用」のほかに、ホームテリトリーへ非公開で設置できる（レッスンでは従来どおり使用のみ）
+  const p = G && G.players[VW()], cid = p && p.hand[i];
+  if (cid && CARDS[cid].kind === 'spell' && G.phase === 'main' && G.active === VW() && !(typeof BEG !== 'undefined' && BEG.on && BEG.kind === 'lesson')) {
+    localAsk(`「${CARDS[cid].name}」をどうしますか？`, ['使用する', '非公開で設置する', 'やめる']).then(a => { if (a === '使用する') doAct({ t: 'play', i }); else if (a === '非公開で設置する') doAct({ t: 'setSpell', i }); });
+  } else doAct({ t: 'play', i });
+}
+function useSetAt(k) { // 盤の上の伏せたスペルを選んで使用する（使用すると公開される）
+  if (!G || G.over != null) return;
+  const t = G.traps[k]; if (!t || !t.spell || t.owner !== VW()) return;
+  if (G.phase !== 'main' || G.active !== VW()) { UI.toast('設置したスペルは、自分のメインステップ中に使えます（黄金の体はバトル時に自動で確認されます）'); return; }
+  UI.sel = null; UI.selHand = null;
+  localAsk(`設置している「${CARDS[t.spell].name}」を使用しますか？（使用すると公開されます）`, ['使用する', 'やめる']).then(a => { if (a === '使用する') doAct({ t: 'useSet', k }); else if (G && G.over == null) renderBattle(); });
 }
 async function doAct(ev) {
   if (!G || G.over != null) return;

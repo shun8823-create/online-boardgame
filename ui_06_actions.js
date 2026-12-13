@@ -16,6 +16,15 @@ function onCell(x, y) {
   }
   if (UI.busy || G.phase === 'start') return;
   let t = at(x, y);
+  { const sk = x + ',' + y, sp = G.traps && G.traps[sk], vis = t && !t.hidden ? t : null, hm = U().find(u => u.hidden && !u.dead && u.owner === VW() && u.x === x && u.y === y); // 伏せたスペルを選ぶと使用できる（メインステップのみ）
+    if (UI.skipSet) UI.skipSet = false; // 「キャラクターを選択」を選んだあとの再入場では、確認を出さない
+    else if (sp && sp.spell && sp.owner === VW() && G.phase === 'main' && G.active === VW()) { // メインステップ以外では、伏せたスペルは反応しない（移動などは通常どおり）
+      const un = vis || hm;
+      if (!un) return useSetAt(sk);
+      // 同じマスに2枚のカードが重なっているときは、どちらを使うか選ぶ
+      const sn = '設置スペル「' + CARDS[sp.spell].name + '」を使用', cn = 'キャラクター「' + CARDS[un.cid].name + '」を選択';
+      return localAsk('このマスには2枚のカードがあります。どちらにしますか？', [sn, cn, 'やめる']).then(a => { if (a === sn) { UI.sel = null; UI.selHand = null; doAct({ t: 'useSet', k: sk }); } else if (a === cn) { UI.skipSet = true; onCell(x, y); } });
+    } }
   const hMine = U().find(u => u.hidden && !u.dead && u.owner === VW() && u.x === x && u.y === y);
   if (hMine && (!t || t.owner !== VW() || t.hidden || UI.sel === t.uid)) t = hMine;
   if (UI.sel && G.units[UI.sel] && G.phase === 'action') {
@@ -60,7 +69,7 @@ function onClick(e) {
   switch (a) {
     case 'nav': screen = el.dataset.s; show(); break;
     case 'detail': showDetail(el.dataset.card); break;
-    case 'sheetPlay': $('#modal').style.display = 'none'; doAct({ t: 'play', i: +el.dataset.i }); break;
+    case 'sheetPlay': $('#modal').style.display = 'none'; playUI(+el.dataset.i); break;
     case 'eqdetail': $('#modal').style.display = 'none'; showDetail(el.dataset.wcid, null, +el.dataset.uid); break;
     case 'udetail': $('#modal').style.display = 'none'; showDetail(G.units[+el.dataset.uid].cid, +el.dataset.uid); break;
     case 'cardView': F.view = el.dataset.v === 'sm' ? 'sm' : 'full'; try { localStorage.setItem('bg_cardView_v1', F.view); } catch (e) { } renderCards(); break;
@@ -79,12 +88,12 @@ function onClick(e) {
     case 'start': startBattle(); break;
     case 'startAI': startAI(); break;
     case 'cell': onCell(+el.dataset.x, +el.dataset.y); break;
-    case 'hand': if (UI.pk || UI.busy || G.phase === 'start') break; if (MOB()) { showHandSheet(+el.dataset.i); break; } { const i = +el.dataset.i; if (UI.selHand === i && G.phase === 'main' && (!ONL || G.active === ONL.me)) doAct({ t: 'play', i }); else { UI.selHand = i; UI.sel = null; renderBattle(); } } break;
+    case 'hand': if (UI.pk || UI.busy || G.phase === 'start') break; if (MOB()) { showHandSheet(+el.dataset.i); break; } { const i = +el.dataset.i; if (UI.selHand === i && G.phase === 'main' && (!ONL || G.active === ONL.me)) playUI(i); else { UI.selHand = i; UI.sel = null; renderBattle(); } } break;
     case 'reveal': doAct({ t: 'reveal', uid: +el.dataset.uid }); break;
     case 'flame': doAct({ t: 'flame', uid: +el.dataset.uid }); break;
     case 'archer': doAct({ t: 'archer', uid: +el.dataset.uid }); break;
     case 'scout': doAct({ t: 'scout', uid: +el.dataset.uid }); break;
-    case 'play': { const i = UI.selHand; if (i != null) doAct({ t: 'play', i }); } break;
+    case 'play': { const i = UI.selHand; if (i != null) playUI(i); } break;
     case 'sell': { const i = UI.selHand; if (i != null) { UI.selHand = null; confirmSell(i); } } break;
     case 'sheetSell': $('#modal').style.display = 'none'; confirmSell(+el.dataset.i); break;
     case 'buy': { const k = +el.dataset.k, s = shopItems()[k]; if (!s) break; localAsk(`「${CARDS[s.cid].name}」を💰${s.price}で購入します。よろしいですか？`, ['購入する', 'やめる']).then(y => { if (y === '購入する') doAct({ t: 'buy', k }); }); } break;
@@ -133,6 +142,8 @@ async function execEv0(ev) {
     case 'sell': sellCard(ev.i); break;
     case 'buy': buyShop(ev.k); break;
     case 'move': { const u = G.units[ev.uid]; const mv = u && movesFor(u).find(m => m.x === ev.x && m.y === ev.y); if (mv) await doMove(u, mv); break; }
+    case 'setSpell': await setSpell(ev.i); break;
+    case 'useSet': await useSet(ev.k); break;
     case 'throw': { const u = G.units[ev.uid]; if (u) await monkeyThrow(u); break; }
     case 'angelFetch': { const u = G.units[ev.uid]; if (u) await angelFetchAct(u); break; }
     case 'frenzyGet': { const u = G.units[ev.uid]; if (u) await frenzyGetAct(u); break; }
@@ -149,6 +160,19 @@ async function execEv0(ev) {
     case 'giveup': if (G.over == null) { G.over = 1 - G.active; log(`${cur().name}が投了した`); } if (UI.gameOver) UI.gameOver(G.over); break;
   }
   await flushBreeze();
+}
+function playUI(i) { // スペルは「使用」のほかに、ホームテリトリーへ非公開で設置できる（レッスンでは従来どおり使用のみ）
+  const p = G && G.players[VW()], cid = p && p.hand[i];
+  if (cid && CARDS[cid].kind === 'spell' && G.phase === 'main' && G.active === VW() && !(typeof BEG !== 'undefined' && BEG.on && BEG.kind === 'lesson')) {
+    localAsk(`「${CARDS[cid].name}」をどうしますか？`, ['使用する', '非公開で設置する', 'やめる']).then(a => { if (a === '使用する') doAct({ t: 'play', i }); else if (a === '非公開で設置する') doAct({ t: 'setSpell', i }); });
+  } else doAct({ t: 'play', i });
+}
+function useSetAt(k) { // 盤の上の伏せたスペルを選んで使用する（使用すると公開される）
+  if (!G || G.over != null) return;
+  const t = G.traps[k]; if (!t || !t.spell || t.owner !== VW()) return;
+  if (G.phase !== 'main' || G.active !== VW()) { UI.toast('設置したスペルは、自分のメインステップ中に使えます（黄金の体はバトル時に自動で確認されます）'); return; }
+  UI.sel = null; UI.selHand = null;
+  localAsk(`設置している「${CARDS[t.spell].name}」を使用しますか？（使用すると公開されます）`, ['使用する', 'やめる']).then(a => { if (a === '使用する') doAct({ t: 'useSet', k }); else if (G && G.over == null) renderBattle(); });
 }
 async function doAct(ev) {
   if (!G || G.over != null) return;

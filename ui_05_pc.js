@@ -79,7 +79,7 @@ function eqBtns(u) {
 }
 function unitDetail(u) {
   const c = CARDS[u.cid];
-  const sts = statusList(u).map(k => `<button type="button" class="tag bad stbtn" data-st="${k}">${STATUS_ICON[k]} ${STATUS_NAME[k]}</button>`).join('') || '<span class="note">なし</span>';
+  const sts = statusList(u).map(k => `<button type="button" class="tag bad stbtn" data-st="${k}">${STATUS_ICON[k]} ${STATUS_NAME[k]}${k === 'poison' && u.st.poison > 1 ? '×' + u.st.poison : ''}</button>`).join('') || '<span class="note">なし</span>';
   const desc = statusList(u).map(k => `<div class="note">${STATUS_DESC[k]}</div>`).join('');
   const buffs = [];
   if (u.dpBonus) buffs.push(`生贄によるDP+${u.dpBonus}`);

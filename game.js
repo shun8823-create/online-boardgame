@@ -19,7 +19,10 @@ const chars = i => U().filter(u => u.owner === i && !isAv(u) && !u.hidden);
 const allChars = () => U().filter(u => !isAv(u) && !u.hidden);
 const at = (x, y) => U().find(u => u.x === x && u.y === y && !u.hidden) || U().find(u => u.x === x && u.y === y);
 const hiddenTrap = (x, y) => { const t = G.traps && G.traps[x + ',' + y]; return t && t.hidden ? t : null; };
-const hiddenCards = (owner) => [...U().filter(v => v.hidden && !v.dead && v.owner === owner).map(v => ({ x: v.x, y: v.y, ref: v, cid: v.cid, unit: true })), ...Object.keys(G.traps || {}).filter(k => G.traps[k].hidden && G.traps[k].owner === owner).map(k => { const [x, y] = k.split(',').map(Number); return { x, y, ref: G.traps[k], cid: 'thornTrap', unit: false }; })];
+const hiddenCards = (owner) => [...U().filter(v => v.hidden && !v.dead && v.owner === owner).map(v => ({ x: v.x, y: v.y, ref: v, cid: v.cid, unit: true })), ...Object.keys(G.traps || {}).filter(k => G.traps[k].hidden && G.traps[k].owner === owner).map(k => { const [x, y] = k.split(',').map(Number); return { x, y, ref: G.traps[k], cid: G.traps[k].spell || 'thornTrap', unit: false }; })];
+const HID_MAX = 5; // 非公開カード（潜伏・設置したスペル・棘付きトラップ・聖域で隠れたキャラクター）は、各プレイヤー5枚まで。相手のカードの効果で非公開にされる場合は上限に含めず、置ける
+const hiddenFull = owner => hiddenCards(owner).length >= HID_MAX;
+const hidLimitMsg = p => { if (!AI.is(p.i)) UI.toast('非公開カードは、各プレイヤーのホームテリトリーに5枚までです。これ以上は非公開にできません'); };
 const hiddenAt = (x, y) => U().filter(u => u.hidden && !u.dead && u.x === x && u.y === y);
 const enemyAt = (x, y, o) => { const t = at(x, y); return t && t.owner !== o && !t.hidden ? t : null; };
 const wallAt = (x, y) => G.walls[x + ',' + y];
@@ -120,7 +123,7 @@ const healPen = u => (u.st.burn ? 750 : 0) + (u.st.chill ? 500 : 0) + (u.st.fros
 const healCap = u => baseLP(u); // 回復の上限＝加算後のステータス値（獰猛なる覇者の加護などの直接上昇は含み、混沌の手・本能解放などの一時的な増加は含まない）
 function heal(u, n) { syncHB(); n = Math.max(0, n - healPen(u)); const b = healCap(u); if (u.lp < b) u.lp = Math.min(b, u.lp + n); }
 function recomputePen(u) {
-  const lp = (u.st.poison ? 500 : 0) + (u.st.venom ? 1500 : 0) + (u.st.frost ? 2000 : 0) + (u.incPen || 0);
+  const pn = u.st.poison === true ? 1 : (u.st.poison | 0), lp = pn * 500 + (u.st.venom ? 1500 : 0) + (u.st.frost ? 2000 : 0) + (u.incPen || 0);
   const sc = (u.st.poison ? 1 : 0) + (u.st.venom ? 2 : 0);
   const dl = lp - u.lpPen, ds = sc - u.scPen;
   u.lpPen = lp; u.scPen = sc;
@@ -132,10 +135,10 @@ function addStatus(u, k) {
   const s = u.st;
   if (k === 'burn') s.burn = true;
   else if (k === 'chill') { if (s.frost) { /* 変化なし */ } else if (s.chill) { delete s.chill; s.frost = true; } else s.chill = true; }
-  else if (k === 'poison') { if (s.venom) { /* 変化なし */ } else if (s.poison) { delete s.poison; s.venom = true; } else s.poison = true; }
+  else if (k === 'poison') s.poison = (s.poison === true ? 1 : (s.poison | 0)) + 1; // 毒は重ねがけできる（1つ重ねるごとにLPの減少値が500増える。SCの減少値は-1のまま）
   else if (k === 'paralyze') s.paralyze = true;
   else if (k === 'petrify') s.petrify = G.players[u.owner].count + 1;
-  sfx('status'); log(`${lnm(u)}が状態異常「${STATUS_NAME[statusKey(u, k)]}」になった`);
+  sfx('status'); log(`${lnm(u)}が状態異常「${STATUS_NAME[statusKey(u, k)]}」になった${k === 'poison' && u.st.poison > 1 ? `（毒${u.st.poison}重：LP-${u.st.poison * 500}）` : ''}`);
   recomputePen(u);
 }
 const STATUS_NAME = { burn: 'やけど', chill: 'しもやけ', frost: '凍傷', poison: '毒', venom: '猛毒', petrify: '石化', paralyze: 'まひ' };
@@ -143,6 +146,7 @@ const statusKey = (u, k) => (k === 'chill' && u.st.frost ? 'frost' : k === 'pois
 function statusList(u) { return Object.keys(u.st).filter(k => u.st[k] != null && u.st[k] !== false); }
 function cure(u, k) {
   if (k === 'frost') { delete u.st.frost; u.st.chill = true; }
+  else if (k === 'poison' && u.st.poison > 1) u.st.poison--;
   else if (k === 'venom') { delete u.st.venom; u.st.poison = true; }
   else delete u.st[k];
   recomputePen(u);
@@ -460,7 +464,7 @@ function checkAuras() {
     const fx = d.x, fy = d.y + fwd(d.owner);
     const fk = sKey(fx, fy);
     if (wallAt(fx, fy) && wallAt(fx, fy).owner !== d.owner) { delete G.walls[fx + ',' + fy]; log('焼却：砂壁が破壊された'); }
-    if (G.traps[fk] && G.traps[fk].owner !== d.owner) { delete G.traps[fk]; log('焼却：棘付きトラップが破壊された'); }
+    if (G.traps[fk] && G.traps[fk].owner !== d.owner) { const tr = G.traps[fk]; delete G.traps[fk]; if (tr.spell) { G.players[tr.owner].grave.push(tr.spell); log('焼却：設置されていた非公開カードが破壊された'); } else log('焼却：棘付きトラップが破壊された'); }
     if (G.sanctuaries[fk] && G.sanctuaries[fk].owner !== d.owner) { delete G.sanctuaries[fk]; log('焼却：魔法聖域が破壊された'); }
   }
 }
@@ -563,13 +567,14 @@ async function goldenPrompt(side) {
   { const cb = G.curBattle; if (cb && (cb.att === side || cb.def === side)) { const f = battleForecast(cb.att, cb.def); if (side === cb.att ? f.attWins : f.defWins) return false; } } // すでにバトルに勝てるキャラクターには使えない
   if (CARDS[side.cid].cat !== 'ヒューマノイド') return false; // ヒューマノイド以外（モンスター等）をもつキャラクターは対象にできない
   const p = G.players[side.owner];
-  if (!p.hand.includes('goldenBody')) return false;
+  const setK = Object.keys(G.traps).find(k => G.traps[k].spell === 'goldenBody' && G.traps[k].owner === side.owner), fromHand = p.hand.includes('goldenBody'); // 手札か、設置（非公開）しているものから使える
+  if (!fromHand && !setK) return false;
   if (!own(p.i).some(u => canPayAmt(u, spReduce(u, 3, 'goldenBody')) && !priestBlock(u, 'goldenBody'))) return false;
-  const a = await UI.ask(`【${p.name}に確認】${nm(side)}がバトルします。手札の「黄金の体」（SpC3）を使用しますか？`, ['使用する', '使用しない'], side.owner);
+  const a = await UI.ask(`【${p.name}に確認】${nm(side)}がバトルします。${fromHand ? '手札の' : '設置している'}「黄金の体」（SpC3）を使用しますか？`, ['使用する', '使用しない'], side.owner);
   if (a !== '使用する') return false;
   const py = await payCost(p, 3);
   if (!py) return false;
-  p.hand.splice(p.hand.indexOf('goldenBody'), 1); p.grave.push('goldenBody');
+  if (fromHand) p.hand.splice(p.hand.indexOf('goldenBody'), 1); else { delete G.traps[setK]; log(`${p.name}：設置していた「黄金の体」を公開して使用した`); } p.grave.push('goldenBody');
   await UI.cutIn('goldenBody');
   side.counter = true; log(`黄金の体：${lnm(side)}は必ず勝利し、「カウンター」を得た`);
   await onSpellUsed(p, 'goldenBody');
@@ -657,7 +662,7 @@ async function summon(p, idx) {
   const ang = !!c.angel;
   if (ang && p.reshuffled) { UI.toast('デッキが2周目の時、エンジェルは盤に出せません'); return false; }
   let stealth = false;
-  if (abC(cid, 'stealth')) stealth = (await UI.ask(HID_Q, HID_A)) === HID_A[0];
+  if (abC(cid, 'stealth')) { if (hiddenFull(p.i)) hidLimitMsg(p); else stealth = (await UI.ask(HID_Q, HID_A)) === HID_A[0]; }
   if (!stealth && !ang && !slotKind(p, c)) { UI.toast('このターンはこれ以上キャラクターを配置できません'); return false; }
   let sac = [], sacSum = 0;
   if (abC(cid, 'sacrifice')) {
@@ -1219,7 +1224,7 @@ const ACT = {
     } },
   thornTrap: { can: p => (trapCells(p).length ? null : '設置できるマスがありません'), async run(p) {
     const cells = trapCells(p);
-    const hid = (await UI.ask(HID_Q, HID_A)) === HID_A[0];
+    let hid = false; if (hiddenFull(p.i)) hidLimitMsg(p); else hid = (await UI.ask(HID_Q, HID_A)) === HID_A[0];
     const r = await UI.pickBoard({ prompt: '配置するマスを選択', cells, kind: 'place', cancellable: true }); if (!r) return false;
     G.traps[sKey(r[0][0], r[0][1])] = { owner: p.i, hidden: hid };
     log(hid ? `${p.name}：非公開カードを${coord(r[0][0], r[0][1])}に置いた` : `棘付きトラップ：${coord(r[0][0], r[0][1])}に設置`); if (!hid) await UI.cutIn('thornTrap'); return true; } },
@@ -1308,7 +1313,7 @@ const ACT = {
     if (!(await resist(t, 2, p))) { addStatus(t, 'petrify'); log(`石化光線：${lnm(t)}が石化した`); }
     return true; } },
   elixir: { can: () => (allChars().length ? null : '対象がいません'), run: potion(t => {
-    for (let g = 0; g < 8 && statusList(t).length; g++) for (const k of statusList(t)) cure(t, k);
+    for (let g = 0; g < 60 && statusList(t).length; g++) for (const k of statusList(t)) cure(t, k);
     t.lp = Math.max(t.lp, healCap(t)); t.sc += 2; t.spc += 1; log(`エリクサー：${lnm(t)}の状態異常を全て治療し、LPを全回復。SC+2・SpC+1`); }) },
   electraHeal: { can: p => (chars(p.i).length ? null : '対象にできる自分のキャラクターがいません'), async run(p) {
     const a = await UI.ask('エレクトラヒール：どちらを使いますか？', ['全員：LP2000回復＋状態異常1つ治療', '1体：LP全回復＋状態異常全治療', 'キャンセル']);
@@ -1325,7 +1330,7 @@ const ACT = {
       log('エレクトラヒール：自分のキャラクター全員のLPを2000回復');
     } else {
       if (await resist(t, 3, p)) return true; if (t.dead) return true;
-      for (let g = 0; g < 8 && statusList(t).length; g++) for (const k of statusList(t)) cure(t, k);
+      for (let g = 0; g < 60 && statusList(t).length; g++) for (const k of statusList(t)) cure(t, k);
       t.lp = Math.max(t.lp, healCap(t)); log(`エレクトラヒール：${lnm(t)}のLPを全回復し、状態異常を全て治療`);
     }
     return true; } },
@@ -1395,6 +1400,36 @@ const CURSE_DESC = '手札にある呪いのカードを、メインステップ
 const curseCaster = u => !u.hidden && !u.dead && (isAv(u) || unitAttrs(u).includes('光')); // 解呪のSpC／SCを支払えるのは、アバターか光属性のキャラクターだけ
 const bindNeed = u => (isAv(u) || CARDS[u.cid].cat === 'モンスター' ? 1 : 2); // 混沌の呪縛：モンスターとアバターはSpC1・SC1、それ以外はSpC2・SC2
 const bindOk = u => !u.hidden && !u.dead && u.st.petrify == null && u.spc >= bindNeed(u) && scAvail(u) >= bindNeed(u);
+/* ===== スペルの設置（非公開）：手札のスペルを、自分のホームテリトリーへ裏向きで置ける。
+   置いたスペルは手札から取り除き、G.traps の「非公開カード」（潜伏・棘付きトラップと同じ非公開の仕組み。spell にカードIDを持つ）として手札とは別に管理する。
+   手札を参照する効果（クラーケンなど）は p.hand だけを見るので、設置済みのスペルは対象にならない ===== */
+async function setSpell(idx) {
+  const p = cur();
+  if (G.phase !== 'main' || G.over != null) return;
+  const cid = p.hand[idx]; if (!cid || CARDS[cid].kind !== 'spell') return;
+  if (hiddenFull(p.i)) { hidLimitMsg(p); return; }
+  const cells = trapCells(p); if (!cells.length) { UI.toast('設置できるマスがありません'); return; }
+  const r = await UI.pickBoard({ prompt: `「${CARDS[cid].name}」を非公開で設置するマス（自分のホームテリトリー）を選択`, cells, kind: 'place', cancellable: true }); if (!r) return;
+  if (!cells.some(c => c[0] === r[0][0] && c[1] === r[0][1]) || p.hand[idx] !== cid) return;
+  p.hand.splice(idx, 1); syncHB();
+  G.traps[sKey(r[0][0], r[0][1])] = { owner: p.i, hidden: true, spell: cid, since: G.turn };
+  log(`${p.name}：非公開カードを${coord(r[0][0], r[0][1])}に置いた`); // ログには、スペルの名前を出さない
+  afterAction();
+}
+/* 設置しているスペルの使用（自分のメインステップ）：手札から使う場合と同じ条件・コスト・効果。発動で非公開を解除し、内容を公開する */
+async function useSet(k) {
+  const p = cur(), t = G.traps[k];
+  if (G.phase !== 'main' || G.over != null || !t || !t.spell || t.owner !== p.i) return;
+  const cid = t.spell, A = ACT[cid], why = A && A.can && A.can(p);
+  if (!A) return; if (why) { UI.toast(why); return; }
+  delete G.traps[k];
+  let r = false; G.curSpell = cid; G.curSrc = cid;
+  try { r = await A.run(p, cid); } catch (e) { console.error(e); }
+  G.curSpell = null; G.curSrc = null; UI.aimPend = null;
+  if (r === false) G.traps[k] = t;
+  else { log(`${p.name}：${coord(...k.split(',').map(Number))}に設置していた「${CARDS[cid].name}」を公開して使用した`); if (r !== 'kept') p.grave.push(cid); await onSpellUsed(p, cid); }
+  afterAction();
+}
 async function playHand(idx) {
   const p = cur();
   if (G.phase !== 'main' || G.over != null) return;
@@ -1429,7 +1464,7 @@ const trapCells = p => { const out = []; for (let x = 0; x < 7; x++) for (let y 
 async function trapCheck(u) {
   if (!u || u.dead || isAv(u) || u.hidden) return;
   const k = sKey(u.x, u.y), t = G.traps[k];
-  if (!t || t.owner === u.owner || abU(u, 'flight')) return;
+  if (!t || t.spell || t.owner === u.owner || abU(u, 'flight')) return; // 設置されたスペルは、踏んでも発動しない
   delete G.traps[k];
   log(`棘付きトラップ：${coord(u.x, u.y)}の${t.hidden ? '非公開だった' : ''}トラップが発動（${lnm(u)}のLPを5000下げる）`);
   await UI.cutIn('thornTrap');
@@ -1451,6 +1486,7 @@ async function sanctuaryCheck(u) {
   const s = G.sanctuaries[k];
   const zero = u.sc <= 0 && u.spc <= 0;
   if (!s || s.owner !== u.owner || u.noSanct === k || baseLP(u) > 4000) return;
+  if (hiddenFull(u.owner)) { if (zero) u.zAsk = true; return; } // 非公開カードが5枚いるときは、聖域でも隠れられない
   const a = await UI.ask(`【${G.players[u.owner].name}に確認】魔法聖域：${nm(u)}を非公開にしますか？（SCとSpCのターン終了時の回復量+1）`, ['非公開にする', 'しない'], u.owner);
   if (a !== '非公開にする') { if (zero) u.zAsk = true; return; }
   if (!u.hidden) u.marked = true; // 隠れる前の姿は相手に見えているので「警戒」と同じ印をつける

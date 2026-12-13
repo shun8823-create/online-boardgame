@@ -110,6 +110,7 @@ const BEG_LESSONS = [
       { say: '火球は2000ダメージ（＋やけど）。スペルはキャラのSpCで支払います。手札の火球を使い、支払うキャラ（駆け出し魔法使い）と対象（ベテラン冒険者）を選びます。', hl: { hand: 0 }, allow: onlyPlay(0), done: () => { const e = U().find(u => u.cid === 'vetAdv'); return e && e.lp <= 2000; }, sol: { t: 'play', i: 0 } },
       { say: '相手のLPは4000→2000に。次は「アクションステップへ」を押しましょう。', hl: { btn: 'toAction' }, allow: ev => ev.t === 'toAction' ? true : '「アクションステップへ」を押しましょう', done: () => G.phase === 'action', sol: { t: 'toAction' } },
       { say: '防御値が下がった今なら、駆け出し冒険者（攻撃値3000）で仕留められます。', hl: { cells: [[3, 3]] }, allow: ev => (ev.t === 'move' && ev.cid === 'rookieAdv') ? true : '駆け出し冒険者で攻撃しましょう', done: () => { const e = U().find(u => u.cid === 'vetAdv'); return !e || e.dead; }, sol: { t: 'move', cid: 'rookieAdv', x: 3, y: 3 } },
+      { say: 'スペルは「使用する」のほかに、対戦・クエストでは「非公開で設置する」を選ぶと、自分のホームテリトリーに裏向きで置いておけます（このレッスンでは使いません）。置いたスペルは相手には見えず、盤の上の伏せたカードを選ぶと、手札から使う時と同じように使えます。設置中のスペルは手札ではないので、手札を数える効果の対象になりません。', next: true },
       { say: '「スペルで削って、殴って倒す」ができました！ スペルが使えない時は、カードをタップすると理由が出ます。', next: true },
     ] },
   { id: 'L7', title: 'アバターを守る・攻める', learn: 'アバターは一撃で倒れる・砂壁で足止めして攻める', mins: 6,
