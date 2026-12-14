@@ -16,8 +16,10 @@ function onCell(x, y) {
   }
   { // 「警戒」の印がついた相手の非公開カードは、押すといつでも中身を確認できる（選択中のキャラクター・カードがあるときは通常の操作を優先）
     const vw = VW(), anyVis = U().some(u => !u.dead && !u.hidden && u.x === x && u.y === y), tr = G.traps && G.traps[x + ',' + y];
-    const fm = !UI.sel && UI.selHand == null && !anyVis ? U().find(u => u.hidden && !u.dead && u.marked && u.owner !== vw && u.x === x && u.y === y) : null;
-    const ft = !UI.sel && UI.selHand == null && !anyVis && !fm && tr && tr.hidden && tr.marked && tr.owner !== vw ? tr : null;
+    let free = UI.selHand == null; // キャラクターを選んでいても、そのマスが移動・攻撃先でなければ確認できる
+    if (free && UI.sel) { const su = G.units[UI.sel]; free = !su || G.phase !== 'action' || !movesFor(su).find(m => m.x === x && m.y === y); }
+    const fm = free && !anyVis ? U().find(u => u.hidden && !u.dead && u.marked && u.owner !== vw && u.x === x && u.y === y) : null;
+    const ft = free && !anyVis && !fm && tr && tr.hidden && tr.marked && tr.owner !== vw ? tr : null;
     const pc = fm ? fm.cid : ft ? (ft.spell || 'thornTrap') : null;
     if (pc) { UI.peek(vw, pc, coord(x, y)); return; }
   }
