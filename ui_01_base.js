@@ -54,7 +54,7 @@ const STATUS_DESC = { paralyze: 'まひ：1ターンにSCを1つしか使えな�
 // 天使（ランク外）はランク3の次にAC（天使コスト）の小さい順。さらに下記の「並びの調整」を適用する。
 const ORDER_MOVES = [   // [動かすカード, 'after'|'before', 基準カード]（記載順に適用）
   ['killerTiger', 'after', 'blackWolf'], ['sahagin', 'before', 'merfolk'], ['hobGob', 'after', 'normalGob'], ['gobWiz', 'after', 'hobGob'],
-  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'fairyDance']];
+  ['vetRanger', 'after', 'rookieMage'], ['vetAdv', 'after', 'vetRanger'], ['vetMage', 'after', 'vetAdv'], ['fightSpirit', 'after', 'fairyDance'], ['recon', 'before', 'fairyDance']];
 let _cardPos = null;
 function cardPos() {
   if (_cardPos) return _cardPos;

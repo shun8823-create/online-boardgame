@@ -474,6 +474,13 @@ async function battle(att, def, opts) { // 確認ダイアログ（黄金の体�
   G.curBattle = { att, def };
   try { if (UI.suspense) await UI.suspense(att, def); return await battle0(att, def, opts); } finally { G.curBattle = null; }
 }
+async function merfolkAfter(u) { // マーフォークの戦士：バトルの後、デッキに水属性のカードが15枚以上ないなら、「畏怖」3枚を山札に加えてシャッフル（手札は不要）
+  if (!abC(u.cid, 'merfolkBat') || G.over != null) return;
+  const p = G.players[u.owner];
+  if (waterCount(p.deckList) >= 15) return;
+  for (let k = 0; k < 3; k++) p.deck.push('awe'); p.deck = shuffle(p.deck);
+  log(`${lnm(u)}：デッキ外から「畏怖」3枚を山札に加えてシャッフルした`);
+}
 async function battle0(att, def, opts) {
   const rv = !!(opts && opts.reveal); // 潜伏の公開で同じマスになったバトル：負けた側は必ず墓地に送られる
   syncHB();
@@ -517,6 +524,7 @@ async function battle0(att, def, opts) {
   if (win) { if (!coinWin) log(`攻撃値${AV}（防御値${DV}）：攻撃側の勝利`); killUnit(def, rv); if (!isAv(def)) { const g = CARDS[def.cid].rank; G.players[att.owner].coins += g; log(`バトルに勝利：${G.players[att.owner].name}の貨幣ゲージ+${g}（${G.players[att.owner].coins}）`); } }
   if (rv && !win && !att.dead) { log(`公開バトル：${lnm(att)}の敗北`); killUnit(att, true); } // 公開した側が負けた場合も、必ず墓地に送られる
   { const w = win ? att : def; if (!w.dead && abU(w, 'swordsman') && (w.swordN || 0) < 2 && wps(w).some(c => CARDS[c].name.includes('剣')) && (win || w === def)) { w.swordN = (w.swordN || 0) + 1; w.lpBonus = (w.lpBonus || 0) + 500; w.lp += 500; log(`剣士：${lnm(w)}が「${CARDS[w.weapon].name}」を装備してバトルに勝ち、LP+500（${w.swordN}/2回目）`); } }
+  for (const x of [att, def]) await merfolkAfter(x); // マーフォークの戦士：バトルの後の効果
   UI.render();
   return win;
 }
@@ -898,18 +906,19 @@ async function scoutWatch(u) {
   const here = hs.filter(v => v.x === r[0][0] && v.y === r[0][1]); if (!here.length) return;
   const t = here.find(v => v.unit) || here[0];
   const mk = here.filter(v => v.ref.marked);
-  if (mk.length) { // すでに警戒の印がついている非公開カード：持ち主の手札に戻せる
-    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の手札に戻す（サイコロ5以上）', '確認する', 'キャンセル']);
+  if (mk.length) { // すでに警戒の印がついている非公開カード：持ち主の山札に戻してシャッフルできる
+    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の山札に戻す（サイコロ5以上）', '確認する', 'キャンセル']);
     if (c === 'キャンセル' || !c) return;
-    if (/^持ち主の手札に戻す/.test(c)) {
+    if (/^持ち主の山札に戻す/.test(c)) {
       if (UI.abilityCut) await UI.abilityCut(u); spendSC(u, 1); u.uses.scout = G.turn; const o = G.players[1 - u.owner];
-      const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で手札に戻せる）`); // 警戒の印がついた非公開カードを戻すには、サイコロ5以上が必要
-      if (d < 5) { log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを手札に戻せなかった（サイコロ${d}）`); UI.render(); return; }
+      const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で山札に戻せる）`); // 警戒の印がついた非公開カードを戻すには、サイコロ5以上が必要
+      if (d < 5) { log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); UI.render(); return; }
       for (const h of mk) {
-        if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.hand.push(v.cid); delete G.units[v.uid]; v.dead = true; }
-        else { delete G.traps[h.x + ',' + h.y]; o.hand.push(h.cid); }
+        if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.deck.push(v.cid); delete G.units[v.uid]; v.dead = true; }
+        else { delete G.traps[h.x + ',' + h.y]; o.deck.push(h.cid); }
       }
-      log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを持ち主（${o.name}）の手札に戻した（サイコロ${d}）`);
+      o.deck = shuffle(o.deck); if (typeof syncHB === 'function') syncHB();
+      log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを持ち主（${o.name}）の山札に戻してシャッフルした（サイコロ${d}）`);
       if (typeof syncHB === 'function') syncHB(); checkAuras(); UI.render(); return;
     }
   }
@@ -1042,6 +1051,11 @@ const tkAct = (cid, key, label, name) => (TK_KEY[cid] = key, { can: p => (allCha
   await UI.cutIn(cid); { t.tk = t.tk || {}; const nx = G.players[t.owner].count + 1; t.tk[key] = (t.tk[key] || []).filter(n => n !== nx).concat(nx); } log(`${name}：${lnm(t)}は次の${G.players[t.owner].name}のターンの間「${label}」`); return 'kept'; } });
 const rezCands = p => [...new Set((G.deadLog || []).filter(d => d.owner === p.i && d.turn === G.turn - 1 && p.grave.includes(d.cid) && !CARDS[d.cid].token && !(p.ban || []).some(b => b.cid === d.cid && b.turn === G.turn)).map(d => d.cid))]; // 前の相手のターン中に破壊され、墓地にいるキャラクター
 const rezCells = p => [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => !at(cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
+const hasWizSp = u => !u.dead && !u.hidden && /スペルドロー|スペルコレクト/.test(CARDS[u.cid].txt.join('')); // スペルドローまたはスペルコレクトをもつキャラクター
+const reconHum = u => String(CARDS[u.cid].cat).includes('ヒューマノイド'); // 偵察：ヒューマノイドをもつキャラクター
+const reconCost = u => ((abU(u, 'scout') || abU(u, 'assassin')) ? 1 : 3); // 警戒またはアサシンをもつキャラクターはSC1で払える
+const reconPayable = u => canTechPay(u) && ((abU(u, 'scout') || abU(u, 'assassin')) ? scAvail(u) >= 1 : reconHum(u) && scAvail(u) >= 3);
+const reconTargets = p => hiddenCards(1 - p.i);
 const ACT = {
   signpost: { async run(p) { if (!(await payCost(p, 1))) return false; await UI.cutIn('signpost'); const n = draw(p, 2); log(`道標：${n}枚引いた`); return true; } },
   fireball: { can: p => (foes(p).length ? null : '対象にできる相手キャラクターがいません'), async run(p) {
@@ -1141,6 +1155,24 @@ const ACT = {
       t.sc = Math.max(0, t.sc - 3); addStatus(t, 'chill');
     }
     log('終焉のブリザード：相手キャラが「しもやけ」状態になりSC-3'); return true; } },
+  rockSpear: { can: p => (foes(p).length ? null : '対象にできる相手キャラクターがいません'), async run(p) {
+    const a = await UI.ask('サウザン・ロックスピア：どちらのテリトリーを選びますか？（ボーダーゾーンも対象）', ['ホームテリトリー', 'エネミーテリトリー', 'キャンセル'], p.i);
+    if (a !== 'ホームテリトリー' && a !== 'エネミーテリトリー') return false;
+    const home = a === 'ホームテリトリー', zone = () => foes(p).filter(u => { const r = rowOf(p.i, u.y); return r === 4 || (home ? r <= 3 : r >= 5); }); // 行は使用者視点
+    if (!zone().length) { UI.toast(`${a}とボーダーゾーンに、相手のキャラクターがいません`); return false; }
+    if (!(await payCost(p, 3))) return false; await UI.cutIn('rockSpear');
+    for (const t of zone()) { if (t.dead) continue; if (await resist(t, 3, p)) continue; damage(t, 2500); }
+    log(`サウザン・ロックスピア：${a}とボーダーゾーンの相手キャラクターに2500ダメージ`); return true; } },
+  magicMissile: { can: p => (!own(p.i).some(hasWizSp) ? 'スペルドローまたはスペルコレクトをもつキャラクターがいません' : foes(p).length ? null : '対象にできる相手キャラクターがいません'), async run(p) {
+    const t = await pickUnit(foes(p), 'マジックミサイルの対象を選択'); if (!t) return false;
+    await UI.cutIn('magicMissile');
+    if (!(await resist(t, 0, p))) { damage(t, 500); log(`マジックミサイル：${lnm(t)}に500ダメージ`); }
+    const c = own(p.i).filter(u => hasWizSp(u) && spcUsable(u) >= 1 && !priestBlock(u));
+    if (c.length && (await UI.ask('スペルドロー／スペルコレクトをもつキャラクターのSpCを1つ消費して、マジックミサイルを手札に戻しますか？', ['戻す', '戻さない'], p.i)) === '戻す') {
+      const u = c.length === 1 ? c[0] : await pickUnit(c, 'SpCを1つ消費するキャラクターを選択（マジックミサイルが手札に戻る）');
+      if (u) { u.spc -= 1; p.hand.push('magicMissile'); log(`マジックミサイル：${lnm(u)}のSpCを1消費し、手札に戻した`); return 'kept'; }
+    }
+    return true; } },
   thunderStorm: { async run(p) {
     if (!(await payCost(p, 4))) return false; await UI.cutIn('thunderStorm');
     for (const u of chars(p.i).filter(u => terr(u) === 'home')) addArmor(u, 'tArmor', 4000);
@@ -1382,6 +1414,36 @@ const ACT = {
       draw(p, 1);
       spendSC(t, 1); t.spc -= 1; t.ferGot = true; t.extra = p.count + 1; t.lpBonus = (t.lpBonus || 0) + 500; t.lp += 500;
       log(`獰猛なる覇者の加護：${lnm(t)}の次の自分のターンの行動回数+1・LP+500（SC-1・SpC-1）`); return true; } },
+  recon: {
+    can: p => (AI.is(p.i) ? 'AIは偵察を使いません' : !reconTargets(p).length ? '相手の非公開カードがありません' : own(p.i).some(reconPayable) ? null : 'SC3を消費できるヒューマノイド、またはSC1を消費できる警戒／アサシンをもつキャラクターがいません'),
+    async run(p) {
+      const foe = 1 - p.i, o = G.players[foe];
+      const u = await payTech(p, own(p.i).filter(reconPayable), '偵察：SCを消費するキャラクターを選択（ヒューマノイドはSC3、警戒／アサシンをもつキャラクターはSC1）', reconCost); if (!u) return false;
+      await UI.cutIn('recon');
+      const cells = [...new Set(reconTargets(p).map(v => v.x + ',' + v.y))].map(s => s.split(',').map(Number));
+      const cnt = {}, order = [];
+      for (let i = 1; i <= 4; i++) {
+        const r = await UI.pickBoard({ prompt: `偵察：相手の非公開カードを選択（${i}/4回目。同じカードを何回選んでもよい）`, cells, kind: 'target', cancellable: false }); if (!r) break;
+        const k = r[0][0] + ',' + r[0][1]; if (!cnt[k]) { cnt[k] = 0; order.push(k); } cnt[k]++;
+      }
+      log(`偵察：${lnm(u)}のSCを${reconCost(u)}消費し、相手の非公開カードを${order.reduce((s, k) => s + cnt[k], 0)}回選んだ`);
+      for (const k of order) {
+        const [x, y] = k.split(',').map(Number);
+        for (let n = 0; n < cnt[k]; n++) {
+          const here = reconTargets(p).filter(v => v.x === x && v.y === y); if (!here.length) break;
+          const t = here.find(v => v.unit) || here[0], mk = here.filter(v => v.ref.marked);
+          if (!mk.length) { for (const h of here) h.ref.marked = true; log(`警戒（偵察）：${coord(x, y)}の非公開カードを確認した`); if (UI.peek) UI.peek(p.i, t.cid, coord(x, y)); continue; }
+          const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で山札に戻せる）`);
+          if (d < 5) { log(`警戒（偵察）：${coord(x, y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); continue; }
+          for (const h of mk) {
+            if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.deck.push(v.cid); delete G.units[v.uid]; v.dead = true; }
+            else { delete G.traps[h.x + ',' + h.y]; o.deck.push(h.cid); }
+          }
+          o.deck = shuffle(o.deck);
+          log(`警戒（偵察）：${coord(x, y)}の印のついた非公開カードを持ち主（${o.name}）の山札に戻してシャッフルした（サイコロ${d}）`); break;
+        }
+      }
+      if (typeof syncHB === 'function') syncHB(); checkAuras(); UI.render(); return true; } },
   fairyDance: {
     can: p => (fairyTargets(p).length ? null : '自分の盤に、スペルドローまたはスペルコレクトをもち、SCとSpCが1以上のキャラクターが必要です'),
     async run(p) {
@@ -1861,7 +1923,7 @@ function aiRankCells(o, who, us) {
   } else if (o.kind === 'attack') {
     r = us.slice().sort((x, y) => (y.u ? aiUnitVal(y.u) : 0) - (x.u ? aiUnitVal(x.u) : 0));
   } else {
-    const harm = ['petrifyRay', 'spark', 'fireball', 'freezeWind', 'holySmite', 'seaRoar', 'blizzard', 'redDragonBreath', 'stoneThrow', 'chaosHand', 'windSlash'].includes(G.curSrc) || /ダメージ|相手/.test(o.prompt || '') && !/自分/.test(o.prompt || '');
+    const harm = ['petrifyRay', 'spark', 'fireball', 'freezeWind', 'holySmite', 'seaRoar', 'blizzard', 'redDragonBreath', 'magicMissile', 'stoneThrow', 'chaosHand', 'windSlash'].includes(G.curSrc) || /ダメージ|相手/.test(o.prompt || '') && !/自分/.test(o.prompt || '');
     const fl = byVal(foe, 1), ml = byVal(mine, 1), first = harm ? fl : ml, second = harm ? ml : fl;
     r = []; for (let i = 0; i < Math.max(first.length, second.length); i++) { if (first[i]) r.push(first[i]); if (second[i] && i < 2) r.push(second[i]); }
     r = r.concat(second.slice(2), empty);
