@@ -176,7 +176,7 @@ function killUnit(u, toGrave) { // toGrave：潜伏の公開バトルの敗者�
 }
 /* シードラゴン：手札1枚につきLPが上がる（ホーム／ボーダー＝1000、エネミー＝500）。手札の枚数や位置が変わるたびに、増減した分だけ現在LPと上限が動く（減る場合も最低LP1は残り、これで破壊されることはない） */
 const seaBonus = u => G.players[u.owner].hand.length * (terr(u) === 'enemy' ? 500 : 1000);
-const hbTarget = u => (abC(u.cid, 'seaHand') ? seaBonus(u) : 0) + (dangerLP(u) ? 500 : 0) - (aquaticOn(u) && !isAv(u) && terr(u) === 'enemy' ? 500 : 0); // 手札数によるLP（シードラゴン）＋危険海流域のLP+500－水棲のエネミーでのLP-500
+const hbTarget = u => (abC(u.cid, 'seaHand') ? seaBonus(u) : 0) + (dangerLP(u) ? 500 : 0) - (aquaticOn(u) && !isAv(u) && terr(u) === 'enemy' ? 1000 : 0); // 手札数によるLP（シードラゴン）＋危険海流域のLP+500－水棲のエネミーでのLP-1000
 function syncHBu(u) { if (!u || u.dead) return; const nb = hbTarget(u), d = nb - (u.hbA || 0); if (!d) return; u.hbA = nb; u.lp = d > 0 ? u.lp + d : Math.max(1, u.lp + d); }
 const isAngel = u => !!u && !isAv(u) && !!CARDS[u.cid].angel;
 function angelRecall() { // 盤にエンジェルがいる状態でデッキが0になったら、再びデッキ外へ送られる
@@ -686,7 +686,7 @@ async function summon(p, idx) {
   const cells = [];
   for (const r of rows) for (let x = 0; x < 7; x++) {
     const cc = cellOfRow(p.i, r, x);
-    const free = ang ? !U().some(v => !v.dead && v.x === cc.x && v.y === cc.y && !(v.hidden && v.owner === p.i)) : (!at(cc.x, cc.y) || freed.has(cc.x + ',' + cc.y)); // エンジェル：非公開カード以外のカードの無いマス
+    const free = ang ? !U().some(v => !v.dead && v.x === cc.x && v.y === cc.y && !(v.hidden && v.owner === p.i)) : ((stealth ? !at(cc.x, cc.y) : cFree(p.i, cc.x, cc.y)) || freed.has(cc.x + ',' + cc.y)); // エンジェル：非公開カード以外のカードの無いマス
     if (free && (!wallAt(cc.x, cc.y) || abC(cid, 'flight'))) cells.push([cc.x, cc.y]);
   }
   if (!cells.length) { UI.toast('配置できるマスがありません'); return false; }
@@ -830,6 +830,17 @@ async function twoActStart(u) {
   spendSC(u, 1); u.uses.twoN = (u.uses.twoN || 0) + 1; u.twoOn = G.turn;
   log(`${lnm(u)}：SCを1つ消費し、このターン2回行動できる（${u.uses.twoN}/3回目）`); UI.toast('このターン2回行動できます'); afterAction();
 }
+/* キャラクターを選んだときに「発動しますか？」と確認する、メインステップ中の効果（レッドドラゴン・神官などと同じ表示）。
+   mainAbility（AIも使う）に加えて、弓使い・烈火剣・警戒も同じ方式で出す。AIの判断には影響しない */
+function clickAbilities(u) {
+  const out = [], ma = mainAbility(u); if (ma) out.push(ma);
+  if (!u || G.phase !== 'main' || u.owner !== G.active || u.dead || u.hidden || u.st.petrify != null) return out;
+  const p = G.players[u.owner];
+  if (hasArcher(u) && u.uses.archer !== G.turn && scAvail(u) >= 1 && foes(p).length) out.push({ t: 'archer', q: `弓使い：SCを1消費して、相手キャラ1体を狙いますか？（サイコロ${archerNeed(u)}以上でLP-1000）` });
+  if (hasW(u, 'flameSword') && !u.flameUsed) out.push({ t: 'flame', q: `${nm(u)}：烈火剣で「焼却」を得ますか？（ゲーム中1度だけ。相手のターン終了まで）` });
+  if (abU(u, 'scout') && u.uses.scout !== G.turn && scAvail(u) >= 1 && hiddenCards(1 - u.owner).some(v => rowOf(1 - u.owner, v.y) <= 3)) out.push({ t: 'scout', q: '警戒：SCを1消費して、相手の非公開カードを1枚確認しますか？' });
+  return out;
+}
 function mainAbility(u) {
   if (!u || G.phase !== 'main' || u.owner !== G.active || u.dead || u.hidden || isAv(u) || u.st.petrify != null) return null;
   const p = G.players[u.owner];
@@ -840,6 +851,7 @@ function mainAbility(u) {
   if (['heal', 'cure', 'mail'].some(k => priestCan(u, k))) return { t: 'priest', q: priestQ(u, false) };
   if (abU(u, 'burnAct') && (u.uses.burnN || 0) < 3 && u.spc >= 1 && !(u.burn != null && G.turn === u.burn)) return { t: 'burn', q: `${nm(u)}：SpCを1つ消費して、次の自分のターンのはじめまで「焼却」を得ますか？（残り${3 - (u.uses.burnN || 0)}回）` };
   if (abU(u, 'frenzyGet') && !u.uses.frenzyGet && u.spc >= 2) return { t: 'frenzyGet', q: `${nm(u)}：SpCを2つ消費して、奥義「発狂」を1枚手札に加えますか？（ゲーム中1度だけ）` };
+  if (abU(u, 'agileGet') && !u.uses.agileGet && u.spc >= 1) return { t: 'agileGet', q: `${nm(u)}：SpCを1つ消費して、奥義「俊敏」を1枚手札に加えますか？（ゲーム中1度だけ）` };
   if (abU(u, 'moonReset') && (u.uses.moon || 0) < 2 && u.spc >= 2) return { t: 'moon', q: `月光：SpCを2消費して、互いに手札を山札に戻し、3枚ずつ引きますか？（残り${2 - (u.uses.moon || 0)}回）` };
   return null;
 }
@@ -850,6 +862,14 @@ async function frenzyGetAct(u) {
   if (UI.abilityCut) await UI.abilityCut(u); 
   u.spc -= 2; u.uses.frenzyGet = 1; G.players[u.owner].hand.push('tkFrenzy');
   log(`${lnm(u)}：SpCを2つ消費し、奥義「発狂」を手札に加えた`); UI.toast('発狂を手札に加えた'); afterAction();
+}
+/* ダークエルフの弓使い：メインステップ中にSpC1を消費して奥義「俊敏」を1枚手札に加える（ゲーム中1度） */
+async function agileGetAct(u) {
+  if (G.phase !== 'main' || u.owner !== G.active || u.dead || u.hidden || !abU(u, 'agileGet')) return;
+  if (u.uses.agileGet || u.spc < 1 || u.st.petrify != null) return;
+  if (UI.abilityCut) await UI.abilityCut(u);
+  u.spc -= 1; u.uses.agileGet = 1; G.players[u.owner].hand.push('tkAgile');
+  log(`${lnm(u)}：SpCを1つ消費し、奥義「俊敏」を手札に加えた`); UI.toast('俊敏を手札に加えた'); afterAction();
 }
 async function angelFetchAct(u) {
   const p = G.players[u.owner], f = CARDS[u.cid].fetch;
@@ -884,8 +904,6 @@ async function archerShot(u) {
   if (u.uses.archer === G.turn) { UI.toast('弓使いは1ターンに1度だけです'); return; }
   if (scAvail(u) < 1 || u.st.petrify != null) { UI.toast('SCが1以上必要です'); return; }
   const tg = foes(G.players[u.owner]); if (!tg.length) { UI.toast('対象にできる相手キャラクターがいません'); return; }
-  const a = await UI.ask(`弓使い：SCを1消費して、相手キャラ1体を狙いますか？（サイコロ${need}以上でLP-1000）`, ['使う', 'キャンセル']);
-  if (a !== '使う') return;
   const t = await pickUnit(tg, '弓使い：狙う相手のキャラクターを選択'); if (!t) return;
   if (UI.abilityCut) await UI.abilityCut(u); 
   spendSC(u, 1); u.uses.archer = G.turn;
@@ -899,20 +917,18 @@ async function scoutWatch(u) {
   if (scAvail(u) < 1 || u.st.petrify != null) { UI.toast('SCが1以上必要です'); return; }
   const hs = hiddenCards(1 - u.owner).filter(v => rowOf(1 - u.owner, v.y) <= 3);
   if (!hs.length) { UI.toast('相手のホームテリトリーに非公開のカードがありません'); return; }
-  const a = await UI.ask('警戒：SCを1消費して、相手の非公開カードを1枚確認しますか？', ['使う', 'キャンセル']);
-  if (a !== '使う') return;
   const r = await UI.pickBoard({ prompt: '警戒：確認する非公開カードを選択', cells: [...new Set(hs.map(v => v.x + ',' + v.y))].map(s => s.split(',').map(Number)), kind: 'target', cancellable: true });
   if (!r) return;
   const here = hs.filter(v => v.x === r[0][0] && v.y === r[0][1]); if (!here.length) return;
   const t = here.find(v => v.unit) || here[0];
   const mk = here.filter(v => v.ref.marked);
   if (mk.length) { // すでに警戒の印がついている非公開カード：持ち主の山札に戻してシャッフルできる
-    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の山札に戻す（サイコロ5以上）', '確認する', 'キャンセル']);
+    const c = await UI.ask('警戒の印がついた非公開カードです。どうしますか？', ['持ち主の山札に戻す（サイコロ4以上）', '確認する', 'キャンセル']);
     if (c === 'キャンセル' || !c) return;
     if (/^持ち主の山札に戻す/.test(c)) {
       if (UI.abilityCut) await UI.abilityCut(u); spendSC(u, 1); u.uses.scout = G.turn; const o = G.players[1 - u.owner];
-      const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で山札に戻せる）`); // 警戒の印がついた非公開カードを戻すには、サイコロ5以上が必要
-      if (d < 5) { log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); UI.render(); return; }
+      const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（4以上で山札に戻せる）`); // 警戒の印がついた非公開カードを戻すには、サイコロ4以上が必要
+      if (d < 4) { log(`警戒：${coord(t.x, t.y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); UI.render(); return; }
       for (const h of mk) {
         if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.deck.push(v.cid); delete G.units[v.uid]; v.dead = true; }
         else { delete G.traps[h.x + ',' + h.y]; o.deck.push(h.cid); }
@@ -1031,7 +1047,8 @@ async function equipWeapon(p, cid) {
   log(`${lnm(u)}が${CARDS[cid].name}を装備`);
   return 'kept';
 }
-const cellsRow1 = p => { const o = []; for (let x = 0; x < 7; x++) { const c = cellOfRow(p.i, 1, x); if (!at(c.x, c.y) && !wallAt(c.x, c.y)) o.push([c.x, c.y]); } return o; };
+const cFree = (i, x, y) => !U().some(v => !v.dead && v.x === x && v.y === y && !(v.hidden && v.owner === i)); // キャラクターを置けるマス：自分の非公開のキャラクターしかいないマスにも置ける
+const cellsRow1 = p => { const o = []; for (let x = 0; x < 7; x++) { const c = cellOfRow(p.i, 1, x); if (cFree(p.i, c.x, c.y) && !wallAt(c.x, c.y)) o.push([c.x, c.y]); } return o; };
 const EQUIP_HUM = p => own(p.i).some(u => canEquip(u, 'braveSword')) ? null : 'ヒューマノイドで武器を装備できるキャラクターがいません';
 const EQP = cid => p => { const us = own(p.i).filter(u => !isAv(u) && !isAngel(u)); if (us.some(u => canEquip(u, cid))) return null; if (!us.length) return '装備できるキャラクターがいません（盤上にキャラクターがいません）'; const rs = [...new Set(us.map(u => whyNoEquip(u, cid)))]; return '装備できるキャラクターがいません（' + rs.slice(0, 3).join('／') + '）'; };
 const EQUIPPABLE = p => own(p.i).filter(u => !isAv(u) && CARDS[u.cid].weapon && !u.weapon).length ? null : '装備できるキャラクターがいません';
@@ -1050,7 +1067,7 @@ const tkAct = (cid, key, label, name) => (TK_KEY[cid] = key, { can: p => (allCha
   const t = await pickUnit(allChars().filter(u => u.owner === p.i), `${name}の対象を選択（次のターンの間「${label}」）`); if (!t) return false;
   await UI.cutIn(cid); { t.tk = t.tk || {}; const nx = G.players[t.owner].count + 1; t.tk[key] = (t.tk[key] || []).filter(n => n !== nx).concat(nx); } log(`${name}：${lnm(t)}は次の${G.players[t.owner].name}のターンの間「${label}」`); return 'kept'; } });
 const rezCands = p => [...new Set((G.deadLog || []).filter(d => d.owner === p.i && d.turn === G.turn - 1 && p.grave.includes(d.cid) && !CARDS[d.cid].token && !(p.ban || []).some(b => b.cid === d.cid && b.turn === G.turn)).map(d => d.cid))]; // 前の相手のターン中に破壊され、墓地にいるキャラクター
-const rezCells = p => [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => !at(cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
+const rezCells = p => [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => cFree(p.i, cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
 const hasWizSp = u => !u.dead && !u.hidden && /スペルドロー|スペルコレクト/.test(CARDS[u.cid].txt.join('')); // スペルドローまたはスペルコレクトをもつキャラクター
 const reconHum = u => String(CARDS[u.cid].cat).includes('ヒューマノイド'); // 偵察：ヒューマノイドをもつキャラクター
 const reconCost = u => ((abU(u, 'scout') || abU(u, 'assassin')) ? 1 : 3); // 警戒またはアサシンをもつキャラクターはSC1で払える
@@ -1203,12 +1220,12 @@ const ACT = {
     return true; } },
   createGolem: {
     can: p => {
-      const cells = [0, 1, 2, 3, 4, 5, 6].filter(x => { const cc = cellOfRow(p.i, 1, x); return !at(cc.x, cc.y) && !wallAt(cc.x, cc.y); });
+      const cells = [0, 1, 2, 3, 4, 5, 6].filter(x => { const cc = cellOfRow(p.i, 1, x); return cFree(p.i, cc.x, cc.y) && !wallAt(cc.x, cc.y); });
       return cells.length || own(p.i).some(u => golemStep(u) && golemStep(u) < 3) ? null : '配置できるマスも、進められるゴーレムもありません';
     },
     async run(p, cid) {
       const ups = own(p.i).filter(u => !u.hidden && golemStep(u) && golemStep(u) < 3);
-      const cells = [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => !at(cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
+      const cells = [0, 1, 2, 3, 4, 5, 6].map(x => cellOfRow(p.i, 1, x)).filter(cc => cFree(p.i, cc.x, cc.y) && !wallAt(cc.x, cc.y)).map(cc => [cc.x, cc.y]);
       let mode = 'new';
       if (ups.length && cells.length) { const a = await UI.ask('クリエイトゴーレム：どちらを行いますか？', ['新しく出す', 'ステップを進める', 'キャンセル']); if (a === 'キャンセル') return false; mode = a === '新しく出す' ? 'new' : 'up'; }
       else if (ups.length) mode = 'up';
@@ -1423,27 +1440,32 @@ const ACT = {
       const cells = [...new Set(reconTargets(p).map(v => v.x + ',' + v.y))].map(s => s.split(',').map(Number));
       const cnt = {}, order = [];
       for (let i = 1; i <= 4; i++) {
-        const r = await UI.pickBoard({ prompt: `偵察：相手の非公開カードを選択（${i}/4回目。同じカードを何回選んでもよい）`, cells, kind: 'target', cancellable: false }); if (!r) break;
+        const r = await UI.pickBoard({ prompt: `偵察：相手の非公開カードを選択（${i}/4回目。同じカードを何回選んでもよい）`, cells, kind: 'target', cancellable: false, counts: cnt, total: 4 }); if (!r) break;
         const k = r[0][0] + ',' + r[0][1]; if (!cnt[k]) { cnt[k] = 0; order.push(k); } cnt[k]++;
+        UI.toast(`偵察 ${i}/4：${coord(r[0][0], r[0][1])}を選択（このカードは計${cnt[k]}回）`);
       }
       log(`偵察：${lnm(u)}のSCを${reconCost(u)}消費し、相手の非公開カードを${order.reduce((s, k) => s + cnt[k], 0)}回選んだ`);
+      const seen = []; // 偵察で確認したカード（選んだ順）。最後にまとめて順番に表示する
       for (const k of order) {
         const [x, y] = k.split(',').map(Number);
         for (let n = 0; n < cnt[k]; n++) {
           const here = reconTargets(p).filter(v => v.x === x && v.y === y); if (!here.length) break;
           const t = here.find(v => v.unit) || here[0], mk = here.filter(v => v.ref.marked);
-          if (!mk.length) { for (const h of here) h.ref.marked = true; log(`警戒（偵察）：${coord(x, y)}の非公開カードを確認した`); if (UI.peek) UI.peek(p.i, t.cid, coord(x, y)); continue; }
-          const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（5以上で山札に戻せる）`);
-          if (d < 5) { log(`警戒（偵察）：${coord(x, y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); continue; }
+          let ent = seen.find(e => e.k === k); if (!ent) seen.push(ent = { k, cid: t.cid, pos: coord(x, y), ret: false });
+          if (!mk.length) { for (const h of here) h.ref.marked = true; log(`警戒（偵察）：${coord(x, y)}の非公開カードを確認した`); continue; }
+          const d = rollD6(); UI.toast(`🎲 警戒のサイコロ：${d}（4以上で山札に戻せる）`);
+          if (d < 4) { log(`警戒（偵察）：${coord(x, y)}の印のついた非公開カードを山札に戻せなかった（サイコロ${d}）`); continue; }
           for (const h of mk) {
             if (h.unit) { const v = h.ref; for (const w of wps(v)) o.grave.push(w); dropAttach(v, o); if (!CARDS[v.cid].token) o.deck.push(v.cid); delete G.units[v.uid]; v.dead = true; }
             else { delete G.traps[h.x + ',' + h.y]; o.deck.push(h.cid); }
           }
-          o.deck = shuffle(o.deck);
+          o.deck = shuffle(o.deck); ent.ret = true;
           log(`警戒（偵察）：${coord(x, y)}の印のついた非公開カードを持ち主（${o.name}）の山札に戻してシャッフルした（サイコロ${d}）`); break;
         }
       }
-      if (typeof syncHB === 'function') syncHB(); checkAuras(); UI.render(); return true; } },
+      if (typeof syncHB === 'function') syncHB(); checkAuras(); UI.render();
+      if (UI.peekAll) await UI.peekAll(p.i, seen); // 印をつけたカードを順番に表示する
+      return true; } },
   fairyDance: {
     can: p => (fairyTargets(p).length ? null : '自分の盤に、スペルドローまたはスペルコレクトをもち、SCとSpCが1以上のキャラクターが必要です'),
     async run(p) {
@@ -1967,6 +1989,7 @@ async function aiExec(ev) {
     case 'throw': if (u) await monkeyThrow(u); break;
     case 'angelFetch': if (u) await angelFetchAct(u); break;
     case 'frenzyGet': if (u) await frenzyGetAct(u); break;
+    case 'agileGet': if (u) await agileGetAct(u); break;
     case 'priest': if (u) await priestAct(u); break;
     case 'twoAct': if (u) await twoActStart(u); break;
     case 'moon': if (u) await moonReset(u); break;
@@ -2071,7 +2094,7 @@ function aiGen(state, me, F, deep) {
         if (ma && ma.t === 'burn') { // レッドドラゴンの「焼却」は、目の前のマスに相手のキャラクターがいる時だけ（今いる場合、または移動した結果そうなった場合）
           const fe = at(u.x, u.y + fwd(u.owner)); if (!(fe && fe.owner !== u.owner && !fe.dead && !fe.hidden)) ma = null;
         }
-        if (ma && !(ma.t === 'twoAct')) { const ev = { t: ma.t, uid: u.uid }; if (okEv(ev)) { out.push(ev); if (['burn', 'angelFetch', 'frenzyGet'].includes(ma.t)) prioAb.push(ev); } }
+        if (ma && !(ma.t === 'twoAct')) { const ev = { t: ma.t, uid: u.uid }; if (okEv(ev)) { out.push(ev); if (['burn', 'angelFetch', 'frenzyGet', 'agileGet'].includes(ma.t)) prioAb.push(ev); } }
         if (u.hidden && !u.sanct && (!coachAI() || snakeRevealOk(u, p))) { const ev = { t: 'reveal', uid: u.uid }; if (okEv(ev)) out.push(ev); }
         if (u.hidden && u.sanct && coachAI() && sanctRevealOk(u, p)) { const ev = { t: 'reveal', uid: u.uid }; if (okEv(ev)) { out.push(ev); prioAb.push(ev); } } // 魔法聖域：条件が整ったら公開する
         if (hasW(u, 'flameSword') && !u.flameUsed) { const ev = { t: 'flame', uid: u.uid }; if (okEv(ev)) out.push(ev); }

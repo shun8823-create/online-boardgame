@@ -14,6 +14,13 @@ function onCell(x, y) {
     if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push([x, y]);
     return renderBattle();
   }
+  { // 「警戒」の印がついた相手の非公開カードは、押すといつでも中身を確認できる（選択中のキャラクター・カードがあるときは通常の操作を優先）
+    const vw = VW(), anyVis = U().some(u => !u.dead && !u.hidden && u.x === x && u.y === y), tr = G.traps && G.traps[x + ',' + y];
+    const fm = !UI.sel && UI.selHand == null && !anyVis ? U().find(u => u.hidden && !u.dead && u.marked && u.owner !== vw && u.x === x && u.y === y) : null;
+    const ft = !UI.sel && UI.selHand == null && !anyVis && !fm && tr && tr.hidden && tr.marked && tr.owner !== vw ? tr : null;
+    const pc = fm ? fm.cid : ft ? (ft.spell || 'thornTrap') : null;
+    if (pc) { UI.peek(vw, pc, coord(x, y)); return; }
+  }
   if (UI.busy || G.phase === 'start') return;
   let t = at(x, y);
   { const sk = x + ',' + y, sp = G.traps && G.traps[sk], vis = t && !t.hidden ? t : null, hm = U().find(u => u.hidden && !u.dead && u.owner === VW() && u.x === x && u.y === y); // 伏せたスペルを選ぶと使用できる（メインステップのみ）
@@ -32,13 +39,18 @@ function onCell(x, y) {
     if (mv && (!ONL || G.active === ONL.me)) return doAct({ t: 'move', uid: u.uid, x, y });
   }
   if (t && t.owner === VW()) {
-    const ab = (!ONL || G.active === ONL.me) ? mainAbility(t) : null;
-    if (ab) { // 先に効果を発動するか質問し、キャンセルしたら移動先の表示を見られるようにする
+    const abs = (!ONL || G.active === ONL.me) ? clickAbilities(t) : [];
+    if (abs.length) { // 先に効果を発動するか質問し、キャンセルしたら移動先の表示を見られるようにする（効果が複数あるときは順に質問する）
       UI.sel = null; UI.selHand = null; renderBattle();
-      localAsk(ab.q, ['発動する', 'キャンセル']).then(r => {
-        if (r === '発動する') doAct({ t: ab.t, uid: t.uid });
-        else if (G && G.over == null) { UI.sel = t.uid; renderBattle(); }
-      });
+      (async () => {
+        if (abs.length === 1) { const r = await localAsk(abs[0].q, ['発動する', 'キャンセル']); if (r === '発動する') { doAct({ t: abs[0].t, uid: t.uid }); return; } }
+        else { // 効果が複数あるときは、神官のように効果ごとのボタンを並べて選ばせる
+          const LB = { throw: '投擲', twoAct: '2回行動', angelFetch: 'カードを加える', priest: '神官の効果', burn: '焼却を得る', frenzyGet: '発狂を加える', agileGet: '俊敏を加える', moon: '月光', archer: '弓使い', flame: '烈火剣', scout: '警戒' };
+          const lab = abs.map(a => LB[a.t] || a.t), r = await localAsk(`${CARDS[t.cid].name}：使う効果を選択してください`, [...lab, 'キャンセル']);
+          const i = lab.indexOf(r); if (i >= 0) { doAct({ t: abs[i].t, uid: t.uid }); return; }
+        }
+        if (G && G.over == null) { UI.sel = t.uid; renderBattle(); }
+      })();
       return;
     }
     UI.sel = t.uid; UI.selHand = null; renderBattle();
@@ -75,7 +87,7 @@ function onClick(e) {
     case 'cardView': F.view = el.dataset.v === 'sm' ? 'sm' : 'full'; try { localStorage.setItem('bg_cardView_v1', F.view); } catch (e) { } renderCards(); break;
     case 'goDeck': { const t = $('#deckpanel'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
     case 'goPool': window.scrollTo({ top: 0, behavior: 'smooth' }); break;
-    case 'closeModal': $('#modal').style.display = 'none'; break;
+    case 'closeModal': $('#modal').style.display = 'none'; $('#modal').onclick = null; if (UI._peekRes) { const r = UI._peekRes; UI._peekRes = null; r(); } break;
     case 'deckKind': B.kind = el.dataset.v === 'free' ? 'free' : 'my'; if (B.kind === 'my') B.F.own = 'own'; renderBuilder(); break;
     case 'inc': { const id = el.dataset.id; if (B.kind === 'my' && !ownedNow(id)) { UI.toast('マイデッキには、所持していないカードは入れられません'); break; } B.list[id] = (B.list[id] || 0) + 1; renderBuilder(); break; }
     case 'dec': { const id = el.dataset.id; if (B.list[id] > 1) B.list[id]--; else delete B.list[id]; renderBuilder(); e.stopPropagation(); break; }
@@ -147,6 +159,7 @@ async function execEv0(ev) {
     case 'throw': { const u = G.units[ev.uid]; if (u) await monkeyThrow(u); break; }
     case 'angelFetch': { const u = G.units[ev.uid]; if (u) await angelFetchAct(u); break; }
     case 'frenzyGet': { const u = G.units[ev.uid]; if (u) await frenzyGetAct(u); break; }
+    case 'agileGet': { const u = G.units[ev.uid]; if (u) await agileGetAct(u); break; }
     case 'priest': { const u = G.units[ev.uid]; if (u) await priestAct(u); break; }
     case 'twoAct': { const u = G.units[ev.uid]; if (u) await twoActStart(u); break; }
     case 'moon': { const u = G.units[ev.uid]; if (u) await moonReset(u); break; }

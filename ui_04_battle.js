@@ -61,11 +61,11 @@ function tkTags(u) {
 }
 function setHTML(t, x, y, mini) { // 自分が設置した伏せたスペル（潜伏と同じ半透明の表示。文字の表記は付けない）
   const c = CARDS[t.spell];
-  return mini ? `<div class="setmini" data-card="${t.spell}" data-set="${x},${y}">${artSVG(t.spell)}</div>` : `<div class="unit rk${c.rank || 1} mine o${t.owner} hid setsp" data-card="${t.spell}" data-set="${x},${y}"><div class="uart">${artSVG(t.spell)}</div></div>`;
+  return mini ? `<div class="setmini" data-card="${t.spell}" data-set="${x},${y}">${artSVG(t.spell)}${t.marked ? '<span class="mkbadge" title="相手に「警戒」の印をつけられています">👁</span>' : ''}</div>` : `<div class="unit rk${c.rank || 1} mine o${t.owner} hid setsp" data-card="${t.spell}" data-set="${x},${y}"><div class="uart">${artSVG(t.spell)}</div>${t.marked ? '<span class="mkbadge" title="相手に「警戒」の印をつけられています">👁</span>' : ''}</div>`;
 }
 function unitHTML(u) {
   const c = CARDS[u.cid], mineU = u.owner === VW();
-  if (u.hidden && !mineU) return `<div class="unit fh foe o${u.owner} ${u.marked ? 'mk' : ''}">${u.marked ? '👁' : '?'}</div>`;
+  if (u.hidden && !mineU) return `<div class="unit fh foe o${u.owner} ${u.marked ? 'mk' : ''}"${u.marked ? ' style="cursor:pointer" title="警戒の印：押すと中身を確認できます"' : ''}>${u.marked ? '👁' : '?'}</div>`;
   const st = statusList(u).map(k => k === 'poison' && u.st.poison > 1 ? STATUS_ICON[k] + '×' + u.st.poison : STATUS_ICON[k]).join('');
   const aa = armorTotal(u) > 0 ? `<span class="armor">装甲${armorTotal(u)}</span>` : '';
   const eq = (u.weapon ? '⚔' : '') + u.attach.map(a => ({ shiftForm: '↗', windSlash: '🌀', fightSpirit: '🐾', redDragonBreath: '🔥' }[a.cid])).join('') + tkTags(u) + (abU(u, 'incinerate') ? '🔥' : '');
@@ -73,7 +73,7 @@ function unitHTML(u) {
 }
 function hlMap() {
   const m = {};
-  if (UI.pk) { for (const [x, y] of UI.pk.o.cells) m[x + ',' + y] = 'hl-' + (UI.pk.o.kind || 'target'); for (const [x, y] of UI.pk.sel) m[x + ',' + y] += ' picked'; }
+  if (UI.pk) { for (const [x, y] of UI.pk.o.cells) m[x + ',' + y] = 'hl-' + (UI.pk.o.kind || 'target'); for (const [x, y] of UI.pk.sel) m[x + ',' + y] += ' picked'; if (UI.pk.o.counts) for (const k in UI.pk.o.counts) if (UI.pk.o.counts[k] > 0 && m[k] != null) m[k] += ' picked pkn'; }
   else if (UI.sel && G.units[UI.sel]) { const u = G.units[UI.sel]; m[u.x + ',' + u.y] = 'hl-sel'; if ((G.phase === 'action' || G.phase === 'main') && (!ONL || G.active === ONL.me)) for (const mv of movesFor(u)) m[mv.x + ',' + mv.y] = (mv.type === 'attack' ? 'hl-attack' : 'hl-move') + (G.phase === 'main' ? ' prev' : ''); }
   return m;
 }
@@ -84,17 +84,31 @@ function unitActions(u, can) {
     const rest = u.sanct ? 0 : u.hiddenSince + 3 - G.players[u.owner].count, share = U().some(v => v !== u && !v.dead && v.owner === u.owner && v.x === u.x && v.y === u.y);
     btn.push(`<button class="btn main" data-act="reveal" data-uid="${u.uid}" ${dis(rest <= 0 && !share)}>公開する</button><span class="note">${rest > 0 ? `あと${rest}ターン後から公開可` : share ? '自分のキャラと同じマスでは公開できません' : '相手と同じマスなら公開と同時にバトル'}</span>`);
   } else {
-    if (hasArcher(u)) btn.push(`<button class="btn" data-act="archer" data-uid="${u.uid}" ${dis(u.sc >= 1 && u.uses.archer !== G.turn)}>弓使い（サイコロ${archerNeed(u)}以上）</button>`);
-    if (hasW(u, 'flameSword')) btn.push(`<button class="btn" data-act="flame" data-uid="${u.uid}" ${dis(!u.flameUsed)}>烈火剣：焼却を得る（ゲーム中1度）</button>`);
-    if (abU(u, 'scout')) btn.push(`<button class="btn" data-act="scout" data-uid="${u.uid}" ${dis(u.sc >= 1 && u.uses.scout !== G.turn)}>警戒</button>`);
   }
   return btn.length ? `<div class="panel"><div class="bar">${btn.join('')}</div></div>` : '';
+}
+function peekBackdrop(el) { // カードの確認画面は、カード以外の場所（外側）を押しても閉じられる
+  el.onclick = e => { if (e.target !== el) return; el.onclick = null; el.style.display = 'none'; if (UI._peekRes) { const r = UI._peekRes; UI._peekRes = null; r(); } };
 }
 UI.peek = function (who, cid, pos) {
   if (ONL && ONL.me !== who) return;
   const el = $('#modal');
   el.innerHTML = `<div class="mbox"><h3>警戒：${esc(pos)}の非公開カード</h3><div style="display:flex;justify-content:center">${cardHTML(cid, { cls: 'full lg' })}</div><div class="note" style="text-align:center">${ONL ? 'あなただけに表示しています' : '※相手に見えないように確認してください'}</div><div class="bar" style="justify-content:center"><button class="btn main" data-act="closeModal">閉じる</button></div></div>`;
-  el.style.display = 'flex';
+  el.style.display = 'flex'; peekBackdrop(el);
+};
+UI.peekAll = function (who, list) { // 偵察：印をつけたカードを、選んだ順に1枚ずつ表示する（見えるのは使った本人だけ）
+  return new Promise(res => {
+    if (!list || !list.length || (ONL && ONL.me !== who)) return res();
+    const el = $('#modal'); let i = 0;
+    UI._peekRes = res;
+    const show = () => {
+      const it = list[i], last = i === list.length - 1;
+      el.innerHTML = `<div class="mbox"><h3>偵察：印をつけたカード（${i + 1}/${list.length}）</h3><div class="note" style="text-align:center"><b>${esc(it.pos)}</b>${it.ret ? '　（山札に戻した）' : ''}</div><div style="display:flex;justify-content:center">${cardHTML(it.cid, { cls: 'full lg' })}</div><div class="note" style="text-align:center">${ONL ? 'あなただけに表示しています' : '※相手に見えないように確認してください'}</div><div class="bar" style="justify-content:center">${last ? '' : '<button class="btn main" id="pkNext">次のカードへ</button>'}<button class="btn" data-act="closeModal">${last ? '閉じる' : 'すべて閉じる'}</button></div></div>`;
+      el.style.display = 'flex'; peekBackdrop(el);
+      const nx = el.querySelector('#pkNext'); if (nx) nx.onclick = () => { i++; show(); };
+    };
+    show();
+  });
 };
 const avMv = i => { const a = own(i).find(isAv); return a ? `移動${avLeft(a)}/${avMax(a)}` : ''; };
 /* 二周目の直前の警告：山札が0枚で、次にドローすると二周目に入る状態（＝二周目になる直前のターン）になった時に、トーストで知らせるだけ（帯は出さない）。
@@ -124,9 +138,9 @@ function renderBattle0() {
   for (let ry = 0; ry < 7; ry++) for (let rx = 0; rx < 7; rx++) {
     const x = flip ? 6 - rx : rx, y = flip ? 6 - ry : ry;
     const t = at(x, y), w = wallAt(x, y), row = rowOf(VW(), y), hb = t && !t.hidden ? hiddenAt(x, y) : []; const ftr = (G.traps && G.traps[x + ',' + y] && G.traps[x + ',' + y].hidden && G.traps[x + ',' + y].owner !== VW()) ? G.traps[x + ',' + y] : null;
-    const sp = G.traps && G.traps[x + ',' + y] && G.traps[x + ',' + y].spell && G.traps[x + ',' + y].owner === VW() ? G.traps[x + ',' + y] : null; // 自分が設置した伏せたスペル
+    const sp = (tr0 => tr0 && tr0.owner === VW() ? (tr0.spell ? tr0 : tr0.hidden ? { ...tr0, spell: 'thornTrap' } : null) : null)(G.traps && G.traps[x + ',' + y]); // 自分が設置した伏せたスペル
     const acted = t && t.owner === VW() && actionsDone(t) ? ' acted' : '';
-    const inc = incin[x + ',' + y]; cells += `<div class="cell t-${terrOfRow(row)} ${hl[x + ',' + y] || ''}${UI.tgtMark && UI.tgtMark.cells.includes(x + ',' + y) && (u0 => u0 && !u0.dead)(at(x, y)) ? ' tgtmark' : ''}${acted}${inc != null ? ' incin' : ''}${zSea(y) ? ' z-sea' : ''}${zIns(y) ? ' z-ins' : ''}" data-act="cell" data-x="${x}" data-y="${y}" title="${coord(x, y)}">${w ? `<div class="wall">砂壁</div>` : ''}${inc != null ? `<span class="incfx ${inc === VW() ? '' : 'foe'}" title="焼却：このマスの相手キャラクターはLPを減らされ、設置カードは壊される">🔥</span>` : ''}${G.traps && G.traps[x + ',' + y] && !G.traps[x + ',' + y].spell && !(G.traps[x + ',' + y].hidden && G.traps[x + ',' + y].owner !== VW()) ? `<span class="sbadge trap ${G.traps[x + ',' + y].owner === VW() ? '' : 'foe'}" title="${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].spell && G.traps[x + ',' + y].owner === VW() ? '設置中のスペル：' + CARDS[G.traps[x + ',' + y].spell].name : '非公開カード') : '棘付きトラップ'}">${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].marked ? '👁' : '▲') : '⚠'}</span>` : ''}${G.sanctuaries && G.sanctuaries[x + ',' + y] ? `<span class="sbadge ${G.sanctuaries[x + ',' + y].owner === VW() ? '' : 'foe'}" title="マジックサンクチュアリ">✦</span>` : ''}${t ? unitHTML(t) : (ftr ? `<div class="unit fh foe ${ftr.marked ? 'mk' : ''}">${ftr.marked ? '👁' : '?'}</div>` : (sp ? setHTML(sp, x, y) : ''))}${t && sp ? setHTML(sp, x, y, true) : ''}${t && !t.hidden && ftr && !ftr.spell ? `<span class="hbadge foe">${ftr.marked ? '👁' : '?'}</span>` : ''}${hb.map(h => `<span class="hbadge ${h.owner === VW() ? '' : 'foe'}">${h.marked ? '👁' : h.owner === VW() ? '潜' : '?'}</span>`).join('')}</div>`;
+    const inc = incin[x + ',' + y]; cells += `<div class="cell t-${terrOfRow(row)} ${hl[x + ',' + y] || ''}${UI.tgtMark && UI.tgtMark.cells.includes(x + ',' + y) && (u0 => u0 && !u0.dead)(at(x, y)) ? ' tgtmark' : ''}${acted}${inc != null ? ' incin' : ''}${zSea(y) ? ' z-sea' : ''}${zIns(y) ? ' z-ins' : ''}" data-act="cell" data-x="${x}" data-y="${y}" title="${coord(x, y)}">${UI.pk && UI.pk.o.counts && UI.pk.o.counts[x + ',' + y] > 0 ? `<span class="pkbadge">×${UI.pk.o.counts[x + ',' + y]}</span>` : ''}${w ? `<div class="wall">砂壁</div>` : ''}${inc != null ? `<span class="incfx ${inc === VW() ? '' : 'foe'}" title="焼却：このマスの相手キャラクターはLPを減らされ、設置カードは壊される">🔥</span>` : ''}${G.traps && G.traps[x + ',' + y] && !G.traps[x + ',' + y].spell && !G.traps[x + ',' + y].hidden ? `<span class="sbadge trap ${G.traps[x + ',' + y].owner === VW() ? '' : 'foe'}" title="${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].spell && G.traps[x + ',' + y].owner === VW() ? '設置中のスペル：' + CARDS[G.traps[x + ',' + y].spell].name : '非公開カード') : '棘付きトラップ'}">${G.traps[x + ',' + y].hidden ? (G.traps[x + ',' + y].marked ? '👁' : '▲') : '⚠'}</span>` : ''}${G.sanctuaries && G.sanctuaries[x + ',' + y] ? `<span class="sbadge ${G.sanctuaries[x + ',' + y].owner === VW() ? '' : 'foe'}" title="マジックサンクチュアリ">✦</span>` : ''}${t ? unitHTML(t) : (ftr ? `<div class="unit fh foe ${ftr.marked ? 'mk' : ''}"${ftr.marked ? ' style="cursor:pointer" title="警戒の印：押すと中身を確認できます"' : ''}>${ftr.marked ? '👁' : '?'}</div>` : (sp ? setHTML(sp, x, y) : ''))}${t && sp ? setHTML(sp, x, y, true) : ''}${t && !t.hidden && ftr && !ftr.spell ? `<span class="hbadge foe">${ftr.marked ? '👁' : '?'}</span>` : ''}${hb.map(h => `<span class="hbadge ${h.owner === VW() ? '' : 'foe'}">${h.marked ? '👁' : h.owner === VW() ? '潜' : '?'}</span>`).join('')}</div>`;
   }
   const phaseName = { start: '—', draw: 'ドロー', main: 'メインステップ', action: 'アクションステップ' }[G.phase];
   const showHand = ONL ? true : G.phase !== 'start';
@@ -138,7 +152,7 @@ function renderBattle0() {
   let pkp = '', pkf = '';
   if (UI.pk) {
     const pk = UI.pk.o;
-    pkp = `<div class="panel pkpanel ${pcv ? 'pkfloat' : ''}" style="border-color:var(--spc)"><b>${esc(pk.prompt)}</b>${pk.multi ? `<div class="note">${pk.sumLabel ? pk.sumLabel(UI.pk.sel) : `選択中 ${UI.pk.sel.length}`}</div>` : ''}<div class="bar">${pk.multi ? `<button class="btn main" data-act="pkok" ${!pk.validate || pk.validate(UI.pk.sel) ? '' : 'disabled'}>${esc(pk.confirmLabel || '決定')}</button>` : ''}${pk.cancellable === false ? '' : `<button class="btn" data-act="pkcancel">${esc(pk.cancelLabel || 'キャンセル')}</button>`}</div></div>`;
+    pkp = `<div class="panel pkpanel ${pcv ? 'pkfloat' : ''}" style="border-color:var(--spc)"><b>${esc(pk.prompt)}</b>${pk.counts ? (() => { const ks = Object.keys(pk.counts), dn = ks.reduce((s, k) => s + pk.counts[k], 0), tt = pk.total || 4; return `<div class="pkcnt"><span class="pkdots">${'●'.repeat(dn)}${'○'.repeat(Math.max(0, tt - dn))}</span> <b>${dn}/${tt}回選択済み</b>${ks.length ? '：' + ks.map(k => coord(+k.split(',')[0], +k.split(',')[1]) + ' ×' + pk.counts[k]).join('、') : ''}</div>`; })() : ''}${pk.multi ? `<div class="note">${pk.sumLabel ? pk.sumLabel(UI.pk.sel) : `選択中 ${UI.pk.sel.length}`}</div>` : ''}<div class="bar">${pk.multi ? `<button class="btn main" data-act="pkok" ${!pk.validate || pk.validate(UI.pk.sel) ? '' : 'disabled'}>${esc(pk.confirmLabel || '決定')}</button>` : ''}${pk.cancellable === false ? '' : `<button class="btn" data-act="pkcancel">${esc(pk.cancelLabel || 'キャンセル')}</button>`}</div></div>`;
   }
   if (pcv) { pkf = pkp; pkp = ''; } // パソコン：選択の案内とボタンは盤の上に浮かべる
   let selp = '';
